@@ -7,7 +7,7 @@ import { mergeTrainingIntent, type TrainingIntentPatch } from '../domain/trainin
 import { buildTrainingSummary, checkTrainingWeek } from '../domain/trainingSummary.js'
 import type { PowerZoneId } from '../domain/cogganZones.js'
 import type { WorkoutItem, WorkoutStep } from '../domain/types.js'
-import { loadCompanionEnv } from '../env.js'
+import { desktopSettingsPathFor, loadCompanionEnv } from '../env.js'
 import {
   createWorkoutToolDescription,
   getMmpToolDescription,
@@ -20,7 +20,7 @@ import {
 import { readGoogleCalendarConfigFromEnv } from '../googleCalendar/config.js'
 import { CalendarMirror } from '../googleCalendar/service.js'
 import { LocalStore } from '../store/localStore.js'
-import { resolveDataDir } from '../paths.js'
+import { defaultDataDir, resolveDataDir } from '../paths.js'
 
 const stepSchema = z.object({
   type: z.enum(['warmup', 'steady', 'recovery', 'cooldown', 'open']),
@@ -134,6 +134,10 @@ function summaryBounds(
 async function main(): Promise<void> {
   loadCompanionEnv()
   const dataDir = resolveDataDir()
+  // Pointed at the desktop app's Local Store: also read its Integrations
+  // settings, so the Calendar Mirror uses the same Google app as the UI.
+  const desktopSettings = desktopSettingsPathFor(dataDir, defaultDataDir)
+  if (desktopSettings) loadCompanionEnv(desktopSettings)
   const store = new LocalStore(dataDir)
   await store.ensureReady()
   await store.backfillActivityMetrics()
@@ -145,6 +149,12 @@ async function main(): Promise<void> {
       process.env.D100_COMPANION_ORIGIN ?? `http://127.0.0.1:${port}`,
     webOrigin: process.env.D100_WEB_ORIGIN ?? 'http://127.0.0.1:5173',
   })
+  const mirrorStatus = await calendarMirror.getStatus()
+  if (mirrorStatus.linked && !mirrorStatus.configured) {
+    console.error(
+      'OpenTrainer MCP: Google Calendar is linked but GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set; Scheduled Rides will not mirror to Google.',
+    )
+  }
   await calendarMirror.reconcile()
 
   const server = new McpServer(
