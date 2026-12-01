@@ -1,12 +1,16 @@
 ---
 name: opentrainer-prescription
 description: OpenTrainer coaching rules for indoor ERG training — intensity distribution, hard-day caps, warmups, HIT shapes, progression, and how to judge a planned week. Load before writing, changing, or judging any OpenTrainer Workout or training week.
-version: 1
+version: 2
 ---
 
 # OpenTrainer prescription rules
 
-These are coaching opinions. The OpenTrainer MCP does not enforce them; you do. Edit this file to change the coaching style.
+Skill version 2. If the OpenTrainer MCP ships a higher version, compare the two and let the rider choose (see the MCP instructions).
+
+These are OpenTrainer's default coaching opinions. The OpenTrainer MCP does not enforce them; you do. Edit this file to change the coaching style, or replace it with your own coaching instructions.
+
+The MCP labels each ride with `kind` (easy / moderate / hard) and `moderateBand` using fixed cut-offs: hard is a steady step at 88% FTP or more, or 6+ short bursts at 110% or more; moderate is steady work at 76–94% FTP. They match these rules. If you change what counts as hard or moderate, judge from `zoneSec` (planned) or `timeInZonesSec` (ridden) and the workout steps instead of `kind`, `hardCount`, and `moderateBandCount`.
 
 ## Week shape
 

@@ -24,6 +24,9 @@ Installing OpenTrainer for a user (MCP server and coaching skills): follow [INST
 - Strava / Google credentials: `<userData>/companion.env` (menu: Integrations Settings…).
 - Installers: `npm run dist:mac` / `npm run dist:win --prefix desktop`; a `v*` tag runs
   `.github/workflows/desktop-release.yml`. Details: `desktop/README.md`.
+- `OpenTrainer --mcp` runs the app as a stdio MCP server (no window, no Bluetooth,
+  app data folder, skills from `Resources/skills`). Entry: `startMcp` in `desktop/src/main.ts`;
+  shared server: `companion/src/mcp/mcpServer.ts`. Safe to smoke-test from an agent's shell.
 - Launched from an agent's shell on macOS, anything that touches Bluetooth aborts the
   app (TCC blames the agent process, which has no Bluetooth usage string). Verify the
   non-Bluetooth tabs only, as in the browser.
@@ -46,6 +49,9 @@ Installing OpenTrainer for a user (MCP server and coaching skills): follow [INST
   (`SKILL.md` format). Planning, reviewing, or designing a workout here: read
   `skills/opentrainer-prescription/SKILL.md` and the matching workflow skill first.
   `companion/src/mcp/skills.test.ts` checks that skills only name real tools.
+- Editing a skill: raise `version` in its frontmatter and its "Skill version N" line,
+  then `npm run skills:fingerprints --prefix companion`. Tests fail on an edit without a bump,
+  because installed copies are only offered an update when the version goes up.
 
 ## Data
 

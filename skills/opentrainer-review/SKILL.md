@@ -6,6 +6,8 @@ version: 1
 
 # Review recent training
 
+Skill version 1. If the OpenTrainer MCP ships a higher version, compare the two and let the rider choose (see the MCP instructions).
+
 Load the `opentrainer-prescription` skill for the progression and FTP rules. Do not invent Activities.
 
 1. `get_rider_profile` (FTP, zones, Training Intent).

@@ -2,6 +2,7 @@ import { Menu, type MenuItemConstructorOptions } from 'electron'
 
 export type MenuActions = {
   openSettings(): void
+  connectAssistant(): void
   showDataFolder(): void
   showLogs(): void
   restart(): void
@@ -18,6 +19,7 @@ export function buildAppMenu(actions: MenuActions): Menu {
       accelerator: 'CmdOrCtrl+,',
       click: () => actions.openSettings(),
     },
+    { label: 'Connect AI Assistant…', click: () => actions.connectAssistant() },
     { label: 'Show Data Folder', click: () => actions.showDataFolder() },
     { type: 'separator' },
     { label: 'Restart OpenTrainer', click: () => actions.restart() },

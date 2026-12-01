@@ -6,6 +6,8 @@ version: 1
 
 # Design one Workout
 
+Skill version 1. If the OpenTrainer MCP ships a higher version, compare the two and let the rider choose (see the MCP instructions).
+
 Load the `opentrainer-prescription` skill and follow its Workout prescription, warmup, and HIT-shape rules.
 
 1. `get_rider_profile`. FTP must be set before `percentFtp` targets resolve; ask and call `set_ftp` if it is null.

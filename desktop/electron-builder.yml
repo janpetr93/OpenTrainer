@@ -19,6 +19,14 @@ files:
 
 publish: null
 
+# Coaching skills ship as plain files (not inside app.asar), so the MCP server,
+# AI clients, and "Connect AI Assistant…" can read and copy them.
+extraResources:
+  - from: ../skills
+    to: skills
+    filter:
+      - "opentrainer-*/**"
+
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
