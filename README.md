@@ -53,11 +53,15 @@ Or run separately: `npm run dev:companion` and `npm run dev:web`.
 
 ## MCP
 
-**Quickest:** give this repo's URL to your AI and ask it to install OpenTrainer. It follows [INSTALL.md](INSTALL.md): sets up the MCP server, then offers the coaching skills.
+**Desktop app:** choose **Connect AI Assistant…** in the app menu. The app is its own MCP server (`OpenTrainer --mcp`) and carries the coaching skills, so no clone or Node.js is needed. See [desktop/README.md](desktop/README.md#ai-planning-with-mcp-optional).
+
+**Or** give this repo's URL to your AI and ask it to install OpenTrainer. It follows [INSTALL.md](INSTALL.md): sets up the MCP server, then offers the coaching skills.
+
+The rest of this section is the from-source route.
 
 The MCP server only stores and reads data. The coaching (hard-day limits, warmups, interval shapes, progression) lives in [`skills/`](skills/) as installable skills: `opentrainer-prescription`, `opentrainer-plan-week`, `opentrainer-review`, `opentrainer-design-workout`, `opentrainer-calendar`.
 
-MCP talks to the same JSON **Local Store** as the UI. It does **not** need the HTTP companion or Bluetooth. Using the desktop app? Set `D100_DATA_DIR` to the app's data folder so MCP plans into it — see [desktop/README.md](desktop/README.md#ai-planning-with-mcp-optional).
+MCP talks to the same JSON **Local Store** as the UI. It does **not** need the HTTP companion or Bluetooth. Using the desktop app? Connect the app itself instead (above).
 
 ```bash
 npm install --prefix companion

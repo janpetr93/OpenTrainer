@@ -1,0 +1,22 @@
+{
+  "opentrainer-calendar": {
+    "version": "1",
+    "sha256": "72ba0fbf91b3c435d04b7537314f8bd98ec94661e0dfb20b5211335d170b2c57"
+  },
+  "opentrainer-design-workout": {
+    "version": "1",
+    "sha256": "e1b6bee276698dd73cd1aa3e2760162c2db6def45689317eb10ef96f521e961b"
+  },
+  "opentrainer-plan-week": {
+    "version": "1",
+    "sha256": "db536f8eb1500fd62f3e2081c3d3507a42493edb4ad4c5012115e9890fc3a059"
+  },
+  "opentrainer-prescription": {
+    "version": "2",
+    "sha256": "390f32de2aed2df860e80a0ba33e11fb37ee5ae479628ad4814961f9cf36abbf"
+  },
+  "opentrainer-review": {
+    "version": "1",
+    "sha256": "383c4784828743e29e642c6c153562162ad41397498040a8934e0cc16b4ec3f5"
+  }
+}

@@ -72,34 +72,21 @@ The app's local server listens on `127.0.0.1:8787`, because the Strava and Googl
 
 ## AI planning with MCP (optional)
 
-The app never needs MCP. To let ChatGPT, Claude, or Cursor plan training into the desktop app, run the MCP server from a clone of this repo (see the root [README](../README.md#mcp)) and point it at the app's Local Store with `D100_DATA_DIR`.
+The app never needs MCP. To let Claude, ChatGPT, Cursor, or another AI app plan and review training, connect it to the app. No clone or Node.js needed: the app is its own MCP server when started with `--mcp`. It opens no window, uses the app's data and Integrations settings (including Google for the Calendar Mirror), and can run while the app window is open.
 
-Claude Desktop (`claude_desktop_config.json`), macOS:
+Choose **Connect AI Assistant…** (OpenTrainer menu on macOS, File menu on Windows):
 
-```json
-{
-  "mcpServers": {
-    "open-trainer": {
-      "command": "npm",
-      "args": ["run", "--silent", "mcp"],
-      "cwd": "/ABSOLUTE/PATH/TO/OpenTrainer/companion",
-      "env": {
-        "D100_DATA_DIR": "/Users/YOU/Library/Application Support/OpenTrainer/data"
-      }
-    }
-  }
-}
-```
+- **Copy MCP Config (JSON)**: paste into Claude Desktop's `claude_desktop_config.json` or Cursor's MCP settings.
+- **Copy Claude Code Command**: run it in a terminal (`claude mcp add --scope user open-trainer -- <app> --mcp`).
+- **Install Skills for Claude Code**: copies the coaching skills to `~/.claude/skills/`.
+- **Save Skill Zips…**: one zip per skill, to upload in Claude Desktop or claude.ai Settings.
+- **Show Skills Folder**: the skills inside the app.
 
-On Windows use `"D100_DATA_DIR": "C:\\Users\\YOU\\AppData\\Roaming\\OpenTrainer\\data"`.
+Restart the AI app afterwards. By hand, the command is `/Applications/OpenTrainer.app/Contents/MacOS/OpenTrainer` (Windows: `%LOCALAPPDATA%\Programs\OpenTrainer\OpenTrainer.exe`) with the argument `--mcp`. Or give the repo's URL to your AI and ask it to install OpenTrainer: it follows [INSTALL.md](../INSTALL.md).
 
-Claude Code, from the repo root:
+The coaching skills hold the training rules the AI follows. They ship in the app (`Contents/Resources/skills` on macOS, `resources\skills` on Windows). After an app update, the AI notices when an installed skill is older than the one in the app. It explains what changed and asks whether to keep yours, take the new one, or merge the two.
 
-```bash
-claude mcp add open-trainer -e D100_DATA_DIR="$HOME/Library/Application Support/OpenTrainer/data" -- npm run --silent mcp --prefix "$PWD/companion"
-```
-
-The app and MCP read and write the same files. Rides MCP schedules show up when you switch tabs or choose **View → Reload**. MCP reads Google credentials from the clone's `companion/.env`, not the app's `companion.env`, so copy the `GOOGLE_*` keys there if MCP should update the Calendar Mirror too.
+Rides the AI schedules show up when you switch tabs or choose **View → Reload**.
 
 ## Bluetooth notes
 

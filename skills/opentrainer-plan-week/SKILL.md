@@ -6,6 +6,8 @@ version: 1
 
 # Plan a training week
 
+Skill version 1. If the OpenTrainer MCP ships a higher version, compare the two and let the rider choose (see the MCP instructions).
+
 Load the `opentrainer-prescription` skill first and follow its rules for every Workout and for the week as a whole.
 
 1. `get_rider_profile`. If FTP is null, ask for it and call `set_ftp`.

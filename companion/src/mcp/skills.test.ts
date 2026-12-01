@@ -2,10 +2,16 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import {
+  currentFingerprints,
+  FINGERPRINTS_FILE,
+  fingerprintProblems,
+  type SkillFingerprints,
+} from './skillFingerprints.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const skillsDir = join(here, '../../../skills')
-const serverSource = readFileSync(join(here, 'server.ts'), 'utf8')
+const serverSource = readFileSync(join(here, 'mcpServer.ts'), 'utf8')
 
 const toolNames = new Set(
   [...serverSource.matchAll(/registerTool\(\s*'([a-z_]+)'/g)].map((m) => m[1]!),
@@ -65,4 +71,41 @@ describe('skills/', () => {
       expect(referenced.filter((name) => !names.has(name))).toEqual([])
     },
   )
+})
+
+describe('skill versions', () => {
+  it.each(skills.map((skill) => [skill.dir, skill] as const))(
+    '%s states its frontmatter version under the title',
+    (_dir, skill) => {
+      const version = /^version:\s*(\S+)$/m.exec(skill.text)?.[1]
+      expect(version).toMatch(/^\d+$/)
+      expect(skill.text).toMatch(new RegExp(`^# .+\\n\\nSkill version ${version}\\.`, 'm'))
+    },
+  )
+
+  it('changed skill text comes with a higher version and recorded fingerprints', () => {
+    const recorded = JSON.parse(
+      readFileSync(join(skillsDir, FINGERPRINTS_FILE), 'utf8'),
+    ) as SkillFingerprints
+    const { needsBump, stale } = fingerprintProblems(recorded, currentFingerprints(skillsDir))
+    expect(
+      needsBump,
+      'Raise "version" and the "Skill version" line in these skills, then run `npm run skills:fingerprints --prefix companion`',
+    ).toEqual([])
+    expect(stale, 'Run `npm run skills:fingerprints --prefix companion`').toEqual([])
+  })
+
+  it('tells a version bump apart from an edit without one', () => {
+    const before: SkillFingerprints = { 'opentrainer-x': { version: '1', sha256: 'a' } }
+    expect(fingerprintProblems(before, { 'opentrainer-x': { version: '1', sha256: 'b' } })).toEqual({
+      needsBump: ['opentrainer-x'],
+      stale: [],
+    })
+    expect(fingerprintProblems(before, { 'opentrainer-x': { version: '2', sha256: 'b' } })).toEqual({
+      needsBump: [],
+      stale: ['opentrainer-x'],
+    })
+    expect(fingerprintProblems(before, before)).toEqual({ needsBump: [], stale: [] })
+    expect(fingerprintProblems(before, {})).toEqual({ needsBump: [], stale: ['opentrainer-x'] })
+  })
 })

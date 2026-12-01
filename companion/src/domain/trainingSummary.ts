@@ -19,8 +19,35 @@ import {
   type TimeWindow,
 } from './blocker.js'
 
-/** Achieved time at or above Coggan Z4 that marks a Free Ride as hard. */
-const FREE_RIDE_HARD_SEC = 300
+/**
+ * Cut-offs behind the `kind`, `moderateBand`, and `lastHard.work` labels.
+ * They are default labels, not coaching rules: the MCP describes them so a
+ * rider's own coaching instructions can judge from zone time instead.
+ */
+export const SESSION_LABELS = {
+  /** A steady step at or above this % FTP makes a planned ride hard. */
+  hardSteadyPercent: 88,
+  /** Steady work in this % FTP band (inclusive) makes a ride moderate / in the moderate band. */
+  moderateBand: [76, 94] as const,
+  /** Short bursts: at most this long, at or above this % FTP, at least this many make a ride hard. */
+  shortHard: { maxSec: 45, minPercent: 110, minCount: 6 },
+  /** Achieved seconds in Z4–Z7 that mark a Free Ride as hard. */
+  freeRideHardSec: 300,
+} as const
+
+const FREE_RIDE_HARD_SEC = SESSION_LABELS.freeRideHardSec
+const HARD_PCT = SESSION_LABELS.hardSteadyPercent
+const [BAND_LOW, BAND_HIGH] = SESSION_LABELS.moderateBand
+const SHORT = SESSION_LABELS.shortHard
+
+/** Plain-language summary of SESSION_LABELS for tool descriptions. */
+export function sessionLabelCutoffs(): string {
+  return (
+    `kind is a default label: hard = a steady step at ${HARD_PCT}% FTP or more, or ${SHORT.minCount}+ steps of ${SHORT.maxSec} s or less at ${SHORT.minPercent}% or more ` +
+    `(a Free Ride: ${FREE_RIDE_HARD_SEC / 60}+ min in Z4–Z7); moderate = steady work at ${BAND_LOW}-${BAND_HIGH}% FTP; otherwise easy. ` +
+    'Coaching instructions with other definitions should judge from zone time and steps instead.'
+  )
+}
 
 export type SessionKind = 'easy' | 'moderate' | 'hard'
 
@@ -174,15 +201,15 @@ export function hardWorkHeld(
   let ranges = collectWorkRanges(
     steps,
     ftpWatts,
-    (step, pct) => pct >= 88 && step.durationSec > 45,
+    (step, pct) => pct >= HARD_PCT && step.durationSec > SHORT.maxSec,
   )
   if (ranges.length === 0) {
     ranges = collectWorkRanges(
       steps,
       ftpWatts,
-      (step, pct) => step.durationSec <= 45 && pct >= 110,
+      (step, pct) => step.durationSec <= SHORT.maxSec && pct >= SHORT.minPercent,
     )
-    if (ranges.length < 6) return null
+    if (ranges.length < SHORT.minCount) return null
   }
 
   let bestWatts = ranges[0]!.watts
@@ -247,11 +274,11 @@ export function sessionKind(
   for (const step of steady) {
     const pct = stepPercentFtp(step, ftpWatts)
     if (pct === null) continue
-    if (pct >= 88) hard = true
-    if (pct >= 76 && pct <= 94) moderate = true
-    if (step.durationSec <= 45 && pct >= 110) shortHard += 1
+    if (pct >= HARD_PCT) hard = true
+    if (pct >= BAND_LOW && pct <= BAND_HIGH) moderate = true
+    if (step.durationSec <= SHORT.maxSec && pct >= SHORT.minPercent) shortHard += 1
   }
-  if (shortHard >= 6) hard = true
+  if (shortHard >= SHORT.minCount) hard = true
   if (hard) return 'hard'
   if (moderate) return 'moderate'
   return 'easy'
@@ -266,7 +293,7 @@ export function inModerateBand(
     .filter((step) => step.type === 'steady')
     .some((step) => {
       const pct = stepPercentFtp(step, ftpWatts)
-      return pct !== null && pct >= 76 && pct <= 94
+      return pct !== null && pct >= BAND_LOW && pct <= BAND_HIGH
     })
 }
 

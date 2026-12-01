@@ -1,10 +1,12 @@
 import { execFile, spawn } from 'node:child_process'
+import { homedir } from 'node:os'
 import { answerRideCheckpoint } from './rideCheckpoint.js'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -14,6 +16,14 @@ import {
   type WebContents,
 } from 'electron'
 import { loadCompanionEnv } from '../../companion/src/env.js'
+import { startMcpServer } from '../../companion/src/mcp/mcpServer.js'
+import {
+  claudeCodeCommand,
+  installSkills,
+  isMcpMode,
+  mcpClientConfig,
+  writeSkillZips,
+} from './aiConnect.js'
 import { OAUTH_RESULT_STORAGE_KEY } from '../../web/src/oauthResult.js'
 import { BluetoothPicker } from './bluetooth.js'
 import { installCadenceBridge } from './cadenceBridge.js'
@@ -37,6 +47,19 @@ const assets = {
   pickerPreload: join(here, 'picker-preload.cjs'),
   /** Developer fallback: the repo's companion/.env when running unpackaged. */
   repoEnv: join(here, '..', '..', 'companion', '.env'),
+  /** Coaching skills: Resources/skills when packaged, the repo's skills/ when not. */
+  skills: app.isPackaged
+    ? join(process.resourcesPath, 'skills')
+    : join(here, '..', '..', 'skills'),
+}
+
+// `OpenTrainer --mcp`: an AI client starts the app as a stdio MCP server.
+// No window, no Bluetooth, and stdout carries only JSON-RPC.
+const mcpMode = isMcpMode(process.argv)
+if (mcpMode) {
+  for (const level of ['log', 'info', 'warn', 'debug'] as const) {
+    console[level] = (...args: unknown[]) => console.error(...args)
+  }
 }
 
 // Optional: run against another profile folder (tests, a second rider).
@@ -245,6 +268,84 @@ async function listenOrAsk(desktop: DesktopServer): Promise<boolean> {
   }
 }
 
+async function startMcp(): Promise<void> {
+  if (isMac) {
+    app.setActivationPolicy('accessory')
+    app.dock?.hide()
+  }
+  const userData = app.getPath('userData')
+  loadCompanionEnv(join(userData, SETTINGS_FILE_NAME))
+  const mcpDataDir = process.env.D100_DATA_DIR || join(userData, DATA_DIR_NAME)
+  await seedDataDir(mcpDataDir, assets.sampleWorkouts)
+  // The client ends the session by closing stdin.
+  process.stdin.on('end', () => app.exit(0))
+  process.stdin.on('close', () => app.exit(0))
+  await startMcpServer({
+    dataDir: mcpDataDir,
+    skillsDir: assets.skills,
+    label: `desktop ${app.getVersion()}`,
+  })
+}
+
+async function showConnectAssistant(): Promise<void> {
+  const exe = process.execPath
+  const command = claudeCodeCommand(exe, process.platform)
+  const claudeSkills = join(homedir(), '.claude', 'skills')
+  for (;;) {
+    const { response } = await dialog.showMessageBox({
+      type: 'info',
+      buttons: [
+        'Copy MCP Config (JSON)',
+        'Copy Claude Code Command',
+        'Install Skills for Claude Code',
+        'Save Skill Zips…',
+        'Show Skills Folder',
+        'Done',
+      ],
+      defaultId: 0,
+      cancelId: 5,
+      message: 'Connect an AI assistant',
+      detail:
+        'OpenTrainer runs as an MCP server for Claude, ChatGPT, Cursor, and other AI apps. ' +
+        'They read and write the same training data as this window.\n\n' +
+        `Command: ${exe}\nArguments: --mcp\n\n` +
+        'Claude Desktop and Cursor: paste the JSON into their MCP settings. ' +
+        'Claude Code: run the command in a terminal. Restart the AI app afterwards.\n\n' +
+        'Coaching skills hold the training rules the AI follows when it plans or reviews. ' +
+        `"Install Skills for Claude Code" copies them into ${claudeSkills}. ` +
+        'For Claude Desktop or claude.ai, save the zips and upload each one in Settings. ' +
+        'Repeat after updating OpenTrainer.',
+    })
+    try {
+      if (response === 0) clipboard.writeText(mcpClientConfig(exe))
+      else if (response === 1) clipboard.writeText(command)
+      else if (response === 2) {
+        const names = await installSkills(assets.skills, claudeSkills)
+        await dialog.showMessageBox({
+          type: 'info',
+          message: 'Skills installed for Claude Code',
+          detail: `${names.join('\n')}\n\nin ${claudeSkills}. Start a new Claude Code session to load them.`,
+        })
+      } else if (response === 3) {
+        const choice = await dialog.showOpenDialog({
+          title: 'Choose a folder for the skill zips',
+          properties: ['openDirectory', 'createDirectory'],
+        })
+        if (choice.canceled || !choice.filePaths[0]) continue
+        const zips = await writeSkillZips(assets.skills, choice.filePaths[0])
+        shell.showItemInFolder(zips[0]!)
+      } else if (response === 4) {
+        void shell.openPath(assets.skills)
+      } else {
+        return
+      }
+    } catch (error) {
+      dialog.showErrorBox('OpenTrainer', error instanceof Error ? error.message : String(error))
+    }
+    if (response === 0 || response === 1) return
+  }
+}
+
 async function start(): Promise<void> {
   const logFile = teeConsoleToFile(app.getPath('logs'))
   log(`OpenTrainer ${app.getVersion()} (Electron ${process.versions.electron}) starting`)
@@ -309,6 +410,7 @@ async function start(): Promise<void> {
   Menu.setApplicationMenu(
     buildAppMenu({
       openSettings: () => openInTextEditor(settingsPath),
+      connectAssistant: () => void showConnectAssistant(),
       showDataFolder: () => void shell.openPath(dataDir),
       showLogs: () => shell.showItemInFolder(logFile),
       restart: () => {
@@ -324,7 +426,16 @@ async function start(): Promise<void> {
   void server.reconcileCalendarMirror()
 }
 
-if (!app.requestSingleInstanceLock()) {
+if (mcpMode) {
+  // Runs beside an open app window, so it takes no single-instance lock.
+  app
+    .whenReady()
+    .then(startMcp)
+    .catch((error: unknown) => {
+      console.error(error instanceof Error ? (error.stack ?? error.message) : String(error))
+      app.exit(1)
+    })
+} else if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.setAboutPanelOptions({

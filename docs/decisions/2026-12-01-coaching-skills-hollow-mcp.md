@@ -60,6 +60,7 @@ The shared rules are a skill rather than a loose `prescription.md`, because a sk
 ## Consequences
 
 - A client without skills (for example ChatGPT chat) gets correct tool usage and the digest but no coaching rules. It plans by its own judgement. Such a client can paste the skills into its project instructions ([INSTALL.md](../../INSTALL.md)). Serving the skills as MCP prompts/resources stays an option if that proves too manual.
-- Session-kind bands (what counts as hard or moderate) stay in code as a classification fact. Changing them is a server change.
+- Session-kind bands (what counts as hard or moderate) stay in code as default labels (`SESSION_LABELS` in `trainingSummary.ts`). The tool descriptions state the cut-offs from those constants, and the prescription skill says to judge from zone time when a rider's style defines hard or moderate differently.
+- The MCP instructions put the rider's own coaching instructions first. The `opentrainer-*` skills are defaults: offered only when the rider has no coaching instructions, and not again once declined.
 - A test checks that every tool name a skill mentions exists in `server.ts`. It replaces the copy checks in `trainingPrompts.test.ts`.
 - Partly supersedes [2026-10-31-planning-read-repeat-and-week-check](./2026-10-31-planning-read-repeat-and-week-check.md) (which rules the check enforces) and [2026-10-31-planning-prompt-intensity-doctrine](./2026-10-31-planning-prompt-intensity-doctrine.md) (where the doctrine lives).

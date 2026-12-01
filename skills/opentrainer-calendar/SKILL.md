@@ -6,6 +6,8 @@ version: 1
 
 # Edit the Training Calendar
 
+Skill version 1. If the OpenTrainer MCP ships a higher version, compare the two and let the rider choose (see the MCP instructions).
+
 Load the `opentrainer-prescription` skill when an edit could change the week's training shape (moving a hard ride, adding a sport Blocker).
 
 - Read first: `list_scheduled_rides` and `list_blockers` for the affected days.
