@@ -89,7 +89,7 @@ describe('skill install and zips', () => {
     expect(names).toContain('opentrainer-plan-week')
     expect(existsSync(join(target, 'opentrainer-prescription', 'old.md'))).toBe(false)
     expect(await readFile(join(target, 'opentrainer-prescription', 'SKILL.md'), 'utf8')).toMatch(
-      /^---\nname: opentrainer-prescription/,
+      /^---\r?\nname: opentrainer-prescription/,
     )
     expect(await readdir(target)).toContain('someone-else')
   })
