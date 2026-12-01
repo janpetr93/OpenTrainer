@@ -15,7 +15,6 @@ import { expandWorkoutItems, workoutDurationSec } from './workoutItems.js'
 import {
   blockerWindow,
   isSportBlocker,
-  localDayWindow,
   windowsOverlap,
   type TimeWindow,
 } from './blocker.js'
@@ -271,7 +270,8 @@ export function inModerateBand(
     })
 }
 
-export function prescriptionViolations(
+/** Steps the trainer cannot execute in ERG. Not coaching rules. */
+export function ergViolations(
   workoutName: string,
   items: readonly WorkoutItem[],
 ): string[] {
@@ -279,11 +279,7 @@ export function prescriptionViolations(
   for (const step of leafSteps(items)) {
     if (step.zone !== null && step.zone !== undefined && step.zone >= 6) {
       violations.push(
-        `${workoutName} uses zone ${step.zone}. Do not use zone 6 or 7; ERG cannot sprint.`,
-      )
-    } else if (step.zone !== null && step.zone !== undefined && step.zone >= 3) {
-      violations.push(
-        `${workoutName} uses zone ${step.zone}. A zone number is the band midpoint; use percentFtp.`,
+        `${workoutName} uses zone ${step.zone}. ERG cannot hold zone 6 or 7.`,
       )
     }
     if (
@@ -292,84 +288,18 @@ export function prescriptionViolations(
       step.percentFtp >= 150
     ) {
       violations.push(
-        `${workoutName} has a step at ${step.percentFtp}% FTP. ERG cannot sprint.`,
-      )
-    } else if (
-      step.percentFtp !== null &&
-      step.percentFtp !== undefined &&
-      step.percentFtp >= 120 &&
-      step.durationSec > 60
-    ) {
-      violations.push(
-        `${workoutName} has a ${step.durationSec}s step at ${step.percentFtp}% FTP. Keep work at or above 120% FTP to short repeats.`,
+        `${workoutName} has a step at ${step.percentFtp}% FTP. ERG cannot hold a sprint.`,
       )
     }
   }
   return violations
 }
 
-function localDayIndex(iso: string): number {
+function localDateKey(iso: string | number): string {
   const d = new Date(iso)
-  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000
-}
-
-function blockerViolations(
-  rides: readonly WeekCheckRide[],
-  blockers: readonly WeekCheckBlocker[],
-  ftpWatts: number | null,
-): string[] {
-  const violations: string[] = []
-  const windows: Array<{ blocker: WeekCheckBlocker; window: TimeWindow }> = []
-  for (const blocker of blockers) {
-    try {
-      windows.push({ blocker, window: blockerWindow(blocker) })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      violations.push(`Blocker ${blocker.id} ${message}`)
-    }
-  }
-
-  for (let i = 0; i < windows.length; i++) {
-    for (let j = i + 1; j < windows.length; j++) {
-      const left = windows[i]!
-      const right = windows[j]!
-      if (!windowsOverlap(left.window, right.window)) continue
-      violations.push(
-        `${blockerName(left.blocker)} and ${blockerName(right.blocker)} overlap.`,
-      )
-    }
-  }
-
-  for (const ride of rides) {
-    if (!ride.workout) continue
-    const startMs = Date.parse(ride.startsAt)
-    if (Number.isNaN(startMs)) continue
-    const durationSec = workoutDurationSec(ride.workout.steps)
-    const rideWindow: TimeWindow = {
-      startMs,
-      endMs: startMs + Math.max(durationSec, 1) * 1000,
-    }
-    const day = localDayWindow(ride.startsAt)
-    const kind = sessionKind(ride.workout.steps, null, ftpWatts)
-    const moderate = inModerateBand(ride.workout.steps, ftpWatts)
-    for (const item of windows) {
-      if (windowsOverlap(rideWindow, item.window)) {
-        violations.push(
-          `${ride.workout.name} overlaps ${blockerName(item.blocker)}.`,
-        )
-      }
-      if (
-        isSportBlocker(item.blocker.kind) &&
-        (kind === 'hard' || moderate) &&
-        windowsOverlap(day, item.window)
-      ) {
-        violations.push(
-          `${ride.workout.name} on ${localDateKey(ride.startsAt)} shares the day with ${blockerName(item.blocker)}.`,
-        )
-      }
-    }
-  }
-  return violations
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${month}-${day}`
 }
 
 function blockerName(blocker: WeekCheckBlocker): string {
@@ -377,11 +307,26 @@ function blockerName(blocker: WeekCheckBlocker): string {
   return label ? `${blocker.kind} Blocker "${label}"` : `${blocker.kind} Blocker`
 }
 
-function localDateKey(iso: string): string {
-  const d = new Date(iso)
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${month}-${day}`
+function zoneForPercent(pct: number): PowerZoneId {
+  for (const band of COGGAN_ZONES) {
+    if (band.maxPercentFtp === null || pct < band.maxPercentFtp) return band.zone
+  }
+  return 7
+}
+
+/** Planned seconds per Coggan zone. Open steps and steps without a target go to untargetedSec. */
+export function plannedZoneSec(
+  items: readonly WorkoutItem[],
+  ftpWatts: number | null,
+): { zoneSec: TimeInZonesSec; untargetedSec: number } {
+  const zoneSec = emptyZones()
+  let untargetedSec = 0
+  for (const step of expandWorkoutItems(items)) {
+    const pct = step.type === 'open' ? null : stepPercentFtp(step, ftpWatts)
+    if (pct === null) untargetedSec += step.durationSec
+    else zoneSec[zoneForPercent(pct)] += step.durationSec
+  }
+  return { zoneSec, untargetedSec }
 }
 
 export type WeekCheckRide = {
@@ -400,75 +345,178 @@ export type WeekCheckBlocker = {
   label: string | null
 }
 
-export type WeekCheck = {
-  hardCount: number
-  hardCap: number
-  moderateBandCount: number
-  violations: string[]
+export type WeekDigestRide = {
+  id: string
+  workoutId: string
+  workoutName: string
+  startsAt: string
+  endsAt: string
+  durationMin: number
+  /** easy / moderate / hard from the planned steady steps (see sessionKind). */
+  kind: SessionKind
+  /** Steady work at 76–94% FTP (tempo or sweet spot). */
+  moderateBand: boolean
+  zoneSec: TimeInZonesSec
+  untargetedSec: number
 }
 
+export type WeekDigestBlocker = {
+  id: string
+  kind: BlockerKind
+  /** run, gym, or swim. */
+  sport: boolean
+  startsAt: string
+  endsAt: string
+  allDay: boolean
+  label: string | null
+}
+
+export type WeekDigestDay = {
+  /** Local date, YYYY-MM-DD. */
+  date: string
+  rides: WeekDigestRide[]
+  blockers: WeekDigestBlocker[]
+}
+
+export type WeekCheck = {
+  hardCount: number
+  moderateBandCount: number
+  /** Structural problems only: overlaps, missing Workouts, steps ERG cannot hold. */
+  violations: string[]
+  /** One entry per local day in [since, until]; without bounds, only days that have entries. */
+  days: WeekDigestDay[]
+}
+
+const MAX_DIGEST_DAYS = 62
+
+function dayKeysBetween(since: string, until: string): string[] {
+  const start = new Date(since)
+  const end = new Date(until)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return []
+  const keys: string[] = []
+  const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate())
+  while (cursor.getTime() <= end.getTime() && keys.length < MAX_DIGEST_DAYS) {
+    keys.push(localDateKey(cursor.getTime()))
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  return keys
+}
+
+/**
+ * Week check for planning. Violations are structural; coaching rules
+ * (hard-day caps, spacing, sport days) are applied by the caller to `days`.
+ */
 export function checkTrainingWeek(input: {
   rides: readonly WeekCheckRide[]
   blockers?: readonly WeekCheckBlocker[]
   ftpWatts: number | null
-  maxHardDaysPerWeek: number | null
+  since?: string
+  until?: string
 }): WeekCheck {
   const active = input.rides.filter((ride) => ride.status !== 'skipped')
-  const hardCap = input.maxHardDaysPerWeek ?? 2
   const violations: string[] = []
-  const hardRides: WeekCheckRide[] = []
-  let moderateBandCount = 0
+  const days = new Map<string, WeekDigestDay>()
+  const dayFor = (key: string): WeekDigestDay => {
+    let day = days.get(key)
+    if (!day) {
+      day = { date: key, rides: [], blockers: [] }
+      days.set(key, day)
+    }
+    return day
+  }
+  if (input.since && input.until) {
+    for (const key of dayKeysBetween(input.since, input.until)) dayFor(key)
+  }
 
+  const blockerWindows: Array<{ blocker: WeekCheckBlocker; window: TimeWindow }> = []
+  for (const blocker of input.blockers ?? []) {
+    let window: TimeWindow
+    try {
+      window = blockerWindow(blocker)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      violations.push(`Blocker ${blocker.id} ${message}`)
+      continue
+    }
+    blockerWindows.push({ blocker, window })
+    dayFor(localDateKey(window.startMs)).blockers.push({
+      id: blocker.id,
+      kind: blocker.kind,
+      sport: isSportBlocker(blocker.kind),
+      startsAt: new Date(window.startMs).toISOString(),
+      endsAt: new Date(window.endMs).toISOString(),
+      allDay: blocker.allDay,
+      label: blocker.label,
+    })
+  }
+
+  for (let i = 0; i < blockerWindows.length; i++) {
+    for (let j = i + 1; j < blockerWindows.length; j++) {
+      const left = blockerWindows[i]!
+      const right = blockerWindows[j]!
+      if (!windowsOverlap(left.window, right.window)) continue
+      violations.push(
+        `${blockerName(left.blocker)} and ${blockerName(right.blocker)} overlap.`,
+      )
+    }
+  }
+
+  let hardCount = 0
+  let moderateBandCount = 0
+  const rideWindows: Array<{ name: string; window: TimeWindow }> = []
   for (const ride of active) {
     if (!ride.workout) {
       violations.push(`Scheduled Ride ${ride.id} has no Workout.`)
       continue
     }
-    violations.push(
-      ...prescriptionViolations(ride.workout.name, ride.workout.steps),
-    )
-    const kind = sessionKind(ride.workout.steps, null, input.ftpWatts)
-    if (kind === 'hard') hardRides.push(ride)
-    if (inModerateBand(ride.workout.steps, input.ftpWatts)) moderateBandCount += 1
-  }
-
-  if (hardRides.length > hardCap) {
-    violations.push(
-      `${hardRides.length} hard sessions; the cap is ${hardCap}.`,
-    )
-  }
-  if (moderateBandCount > 2) {
-    violations.push(
-      `${moderateBandCount} sessions include steady work at 76-94% FTP; keep that to at most 2.`,
-    )
-  }
-
-  const ordered = [...hardRides].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-  for (let i = 1; i < ordered.length; i++) {
-    const prev = ordered[i - 1]!
-    const next = ordered[i]!
-    const gap = localDayIndex(next.startsAt) - localDayIndex(prev.startsAt)
-    if (gap <= 0) {
-      violations.push(
-        `Hard sessions on ${localDateKey(prev.startsAt)} are on the same day.`,
-      )
-    } else if (gap === 1) {
-      violations.push(
-        `Hard sessions on ${localDateKey(prev.startsAt)} and ${localDateKey(next.startsAt)} have no easy day between them.`,
-      )
+    const startMs = Date.parse(ride.startsAt)
+    if (Number.isNaN(startMs)) {
+      violations.push(`Scheduled Ride ${ride.id} has an invalid startsAt.`)
+      continue
     }
+    violations.push(...ergViolations(ride.workout.name, ride.workout.steps))
+
+    const durationSec = workoutDurationSec(ride.workout.steps)
+    const window: TimeWindow = {
+      startMs,
+      endMs: startMs + Math.max(durationSec, 1) * 1000,
+    }
+    const kind = sessionKind(ride.workout.steps, null, input.ftpWatts)
+    const moderateBand = inModerateBand(ride.workout.steps, input.ftpWatts)
+    if (kind === 'hard') hardCount += 1
+    if (moderateBand) moderateBandCount += 1
+
+    for (const item of blockerWindows) {
+      if (windowsOverlap(window, item.window)) {
+        violations.push(`${ride.workout.name} overlaps ${blockerName(item.blocker)}.`)
+      }
+    }
+    for (const other of rideWindows) {
+      if (windowsOverlap(window, other.window)) {
+        violations.push(`${ride.workout.name} overlaps ${other.name}.`)
+      }
+    }
+    rideWindows.push({ name: ride.workout.name, window })
+
+    dayFor(localDateKey(startMs)).rides.push({
+      id: ride.id,
+      workoutId: ride.workout.id,
+      workoutName: ride.workout.name,
+      startsAt: new Date(window.startMs).toISOString(),
+      endsAt: new Date(window.endMs).toISOString(),
+      durationMin: Math.round(durationSec / 60),
+      kind,
+      moderateBand,
+      ...plannedZoneSec(ride.workout.steps, input.ftpWatts),
+    })
   }
 
-  violations.push(
-    ...blockerViolations(active, input.blockers ?? [], input.ftpWatts),
-  )
-
-  return {
-    hardCount: hardRides.length,
-    hardCap,
-    moderateBandCount,
-    violations,
+  const ordered = [...days.values()].sort((a, b) => a.date.localeCompare(b.date))
+  for (const day of ordered) {
+    day.rides.sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+    day.blockers.sort((a, b) => a.startsAt.localeCompare(b.startsAt))
   }
+  return { hardCount, moderateBandCount, violations, days: ordered }
 }
 
 function emptyZones(): TimeInZonesSec {

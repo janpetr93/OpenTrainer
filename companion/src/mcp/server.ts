@@ -11,8 +11,7 @@ import { desktopSettingsPathFor, loadCompanionEnv } from '../env.js'
 import {
   createWorkoutToolDescription,
   getMmpToolDescription,
-  planTrainingWeekPrompt,
-  reviewTrainingPrompt,
+  getTrainingSummaryToolDescription,
   serverInstructions,
   workoutStepPercentFtpDescription,
   workoutStepZoneDescription,
@@ -160,56 +159,16 @@ async function main(): Promise<void> {
   const server = new McpServer(
     {
       name: 'open-trainer',
-      version: '0.4.0',
+      version: '0.5.0',
     },
     { instructions: serverInstructions },
-  )
-
-  server.registerPrompt(
-    'plan_training_week',
-    {
-      title: 'Plan training week',
-      description:
-        'Workflow for planning a week: profile, FTP, activities, intensity split, %FTP workouts, schedule them.',
-    },
-    async () => ({
-      messages: [
-        {
-          role: 'user' as const,
-          content: {
-            type: 'text' as const,
-            text: planTrainingWeekPrompt,
-          },
-        },
-      ],
-    }),
-  )
-
-  server.registerPrompt(
-    'review_training',
-    {
-      title: 'Review recent training',
-      description:
-        'Workflow for reviewing recent rides: profile, MMP, time-in-zone, adherence, and calendar outcomes. Proposes an Intent note. Does not write the calendar.',
-    },
-    async () => ({
-      messages: [
-        {
-          role: 'user' as const,
-          content: {
-            type: 'text' as const,
-            text: reviewTrainingPrompt,
-          },
-        },
-      ],
-    }),
   )
 
   server.registerTool(
     'get_rider_profile',
     {
       description:
-        'Get Rider Profile: FTP (watts), derived Coggan Power Zones (Z1–Z7), and Training Intent (goal/horizon/note + optional maxHardDaysPerWeek / preferredLongRideWeekday / constraintsNote, or null). Call before prescribing zone/%FTP workouts and when planning a week.',
+        'Get Rider Profile: FTP (watts), derived Coggan Power Zones (Z1–Z7), and Training Intent (goal/horizon/note + optional maxHardDaysPerWeek / preferredLongRideWeekday / constraintsNote, or null).',
       inputSchema: {},
     },
     async () => jsonResult(await store.getRiderProfile()),
@@ -345,7 +304,7 @@ async function main(): Promise<void> {
           .array(workoutItemSchema)
           .min(1)
           .describe(
-            'Ordered steps. Quality intensity is percentFtp. zone only for 1-2. Use type "repeat" for repeated inner steps.',
+            'Ordered steps and repeat items.',
           ),
       },
     },
@@ -362,7 +321,7 @@ async function main(): Promise<void> {
     'get_training_summary',
     {
       description:
-        'Planning read of recent Activities without 1 Hz Power Profiles. Each ride has kind (easy/moderate/hard from the planned Workout, or from Z4–Z7 time on a Free Ride), Session Load, adherence, and compact Workout steps. rollup has tssSum, easySec (zones 1+2), moderateSec (zone 3), thresholdSec (zone 4), aboveSec (zones 5–7), hardSessionCount, missedCount, and lastHard.work (plannedWatts and averageWatts of the main hard efforts). When averageWatts is at or above plannedWatts, add a repeat or minutes at the same percent. When it is lower, keep the percent and do not add a repeat. Do not lower the percent because targetAdherence is low. adherence.intensityPercent appears when the rider changed Ride Intensity mid-ride (80 = asked for 80% of the planned watts); targetAdherence is then scored against those lower targets, and lastHard.work still compares with the original plan. Use this instead of list_activities when planning or reviewing a week.',
+        getTrainingSummaryToolDescription,
       inputSchema: {
         pastDays: z.number().nonnegative().default(14),
         since: z.string().optional().describe('ISO lower bound'),
@@ -446,7 +405,7 @@ async function main(): Promise<void> {
     'create_scheduled_ride',
     {
       description:
-        'Place an existing Workout on the Training Calendar at startsAt (ISO datetime). Include Session Purpose (purpose): short coaching rationale for what this session is for. Required to finish a week plan after create_workout.',
+        'Place an existing Workout on the Training Calendar at startsAt (ISO datetime). purpose is the Session Purpose: one short sentence on what this session is for.',
       inputSchema: {
         workoutId: z.string().min(1),
         startsAt: z.string().min(1).describe('ISO datetime'),
@@ -655,7 +614,7 @@ async function main(): Promise<void> {
     'check_training_week',
     {
       description:
-        'Check Scheduled Rides in [since, until] against the planning rules. Returns violations: hard sessions over the cap (maxHardDaysPerWeek, else 2), hard sessions with no easy day between them, more than two sessions with steady work at 76-94% FTP, zone 3–7 steps, sprints ERG cannot hold, a Scheduled Ride that overlaps a Blocker, two Blockers that overlap, and a hard or moderate Scheduled Ride on a day with a run, gym, or swim Blocker. An easy ride may share that day when the windows do not overlap. Skipped rides are ignored. Call after writing a week and fix violations before summarizing.',
+        'Check Scheduled Rides and Blockers in [since, until]. violations lists structural problems only: a Scheduled Ride with no Workout, a ride that overlaps a Blocker or another ride, two Blockers that overlap, and steps ERG cannot hold (zone 6-7, 150% FTP or more). days is a per-local-day digest for the whole range, including empty days: each ride with kind (easy/moderate/hard from its planned steady steps), moderateBand (steady work at 76-94% FTP), durationMin, planned zoneSec, and window; each Blocker with kind, sport (run/gym/swim), and window. hardCount and moderateBandCount total the range. This tool applies no coaching rules; judge the week against your coaching rules using days. Skipped rides are ignored. Call after writing a week, fix violations, and call again.',
       inputSchema: {
         since: z.string().describe('ISO lower bound inclusive'),
         until: z.string().describe('ISO upper bound inclusive'),
@@ -670,7 +629,8 @@ async function main(): Promise<void> {
       return jsonResult(
         checkTrainingWeek({
           ftpWatts: profile.ftpWatts,
-          maxHardDaysPerWeek: profile.intent?.maxHardDaysPerWeek ?? null,
+          since,
+          until,
           blockers,
           rides: rides.map((ride) => {
             const workout = byId.get(ride.workoutId) ?? null
