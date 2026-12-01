@@ -53,6 +53,10 @@ Or run separately: `npm run dev:companion` and `npm run dev:web`.
 
 ## MCP
 
+**Quickest:** give this repo's URL to your AI and ask it to install OpenTrainer. It follows [INSTALL.md](INSTALL.md): sets up the MCP server, then offers the coaching skills.
+
+The MCP server only stores and reads data. The coaching (hard-day limits, warmups, interval shapes, progression) lives in [`skills/`](skills/) as installable skills: `opentrainer-prescription`, `opentrainer-plan-week`, `opentrainer-review`, `opentrainer-design-workout`, `opentrainer-calendar`.
+
 MCP talks to the same JSON **Local Store** as the UI. It does **not** need the HTTP companion or Bluetooth. Using the desktop app? Set `D100_DATA_DIR` to the app's data folder so MCP plans into it — see [desktop/README.md](desktop/README.md#ai-planning-with-mcp-optional).
 
 ```bash
@@ -71,7 +75,7 @@ Use `--silent` so npm’s lifecycle banner does not mix into MCP stdio (JSON-RPC
 | **chatgpt.com (browser)** | No (local stdio) | Use ChatGPT desktop instead |
 | **Claude.ai** | No (local stdio) | Use Claude Desktop instead |
 
-Tools: `get_rider_profile`, `get_mmp`, `set_ftp`, `set_training_intent`, `get_training_summary`, `check_training_week`, `list_workouts`, `create_workout`, `list_activities`, `list_scheduled_rides`, `create_scheduled_ride`, `skip_scheduled_ride`, `reschedule_scheduled_ride`, `delete_scheduled_ride`, `clear_scheduled_rides`, `list_blockers`, `create_blocker`, `update_blocker`, `delete_blocker`, `clear_blockers`, plus prompts `plan_training_week` and `review_training`. Week planning reads `get_training_summary` (no raw power samples) and **Blocker**s on the calendar.
+Tools: `get_rider_profile`, `get_mmp`, `set_ftp`, `set_training_intent`, `get_training_summary`, `check_training_week`, `list_workouts`, `create_workout`, `list_activities`, `list_scheduled_rides`, `create_scheduled_ride`, `skip_scheduled_ride`, `reschedule_scheduled_ride`, `delete_scheduled_ride`, `clear_scheduled_rides`, `list_blockers`, `create_blocker`, `update_blocker`, `delete_blocker`, `clear_blockers`. Week planning reads `get_training_summary` (no raw power samples) and **Blocker**s on the calendar.
 
 The clone ships two sample workouts (`sample-easy-endurance`, `sample-vo2-intervals`). Set FTP via MCP (`set_ftp`) before %FTP / zone targets resolve; the Profile tab shows the current value read-only.
 
@@ -134,7 +138,7 @@ Same stdio model as Cursor / Claude Desktop (not chatgpt.com in the browser).
 3. Name `open-trainer`, command `npm`, args `run` `--silent` `mcp`, **cwd** = absolute path to `companion/`, e.g. `/Users/you/Projects/OpenTrainer/companion` (macOS/Linux) or `C:\Users\you\Projects\OpenTrainer\companion` (Windows)
 4. Save and restart the app; check with `/mcp` in a chat
 
-Full walkthrough + week-plan paste: **[docs/mcp-chatgpt-week-planning.md](docs/mcp-chatgpt-week-planning.md)**.
+Full walkthrough: **[docs/mcp-chatgpt-week-planning.md](docs/mcp-chatgpt-week-planning.md)**.
 
 ## Optional: Strava upload
 
@@ -157,6 +161,7 @@ Manual FIT export works without Strava.
 
 - [`CONTEXT.md`](CONTEXT.md) — domain language
 - [`AGENTS.md`](AGENTS.md) — run / MCP notes for AI agents
+- [`INSTALL.md`](INSTALL.md) — install the MCP server and coaching skills (written for your AI)
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — PRs and review
 - [`SECURITY.md`](SECURITY.md) — vulnerability reporting
 - [`docs/adr/`](docs/adr/) — architecture decisions

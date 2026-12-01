@@ -1,5 +1,7 @@
 # OpenTrainer: agent notes
 
+Installing OpenTrainer for a user (MCP server and coaching skills): follow [INSTALL.md](INSTALL.md).
+
 ## Run
 
 - Install: `npm install --prefix web && npm install --prefix companion`
@@ -40,6 +42,10 @@
 - Tools load at session start. Restart the session after config changes.
 - MCP reads and writes the same Local Store as the UI; it does not need the
   HTTP companion or Bluetooth.
+- The MCP applies no coaching rules. Coaching lives in `skills/opentrainer-*`
+  (`SKILL.md` format). Planning, reviewing, or designing a workout here: read
+  `skills/opentrainer-prescription/SKILL.md` and the matching workflow skill first.
+  `companion/src/mcp/skills.test.ts` checks that skills only name real tools.
 
 ## Data
 

@@ -216,118 +216,121 @@ describe('checkTrainingWeek', () => {
     workout: { id: `w-${id}`, name: id, steps },
   })
 
-  it('flags a third moderate day, adjacent hard days, and zone 6', () => {
+  const run = {
+    id: 'run',
+    kind: 'run' as const,
+    startsAt: new Date(2026, 10, 3, 7, 0, 0).toISOString(),
+    allDay: false,
+    durationMin: 50,
+    label: 'easy 50 min',
+  }
+
+  it('applies no coaching rules: adjacent hard days, a third tempo day, and a hard ride on a run day pass', () => {
     const result = checkTrainingWeek({
       ftpWatts: 250,
-      maxHardDaysPerWeek: 2,
-      rides: [
-        ride('tempo-a', 2, [step('steady', 1200, 82)]),
-        ride('tempo-b', 4, [step('steady', 1200, 82)]),
-        ride('tempo-c', 6, [
-          step('steady', 1200, 82),
-          step('steady', 30, null, 6),
-        ]),
-      ],
-    })
-
-    expect(result.moderateBandCount).toBe(3)
-    expect(result.violations.join('\n')).toMatch(/zone 6/i)
-    expect(result.violations.join('\n')).toMatch(/76-94/)
-  })
-
-  it('flags hard sessions with no easy day between them', () => {
-    const result = checkTrainingWeek({
-      ftpWatts: 250,
-      maxHardDaysPerWeek: 2,
+      blockers: [run],
       rides: [
         ride('hit-a', 3, [step('steady', 480, 106)]),
         ride('hit-b', 4, [step('steady', 480, 106)]),
-      ],
-    })
-
-    expect(result.hardCount).toBe(2)
-    expect(result.violations.join('\n')).toMatch(/no easy day between/i)
-  })
-
-  it('accepts one HIT day and one sweet-spot day with an easy ride between', () => {
-    const result = checkTrainingWeek({
-      ftpWatts: 250,
-      maxHardDaysPerWeek: 2,
-      rides: [
-        ride('hit', 2, [step('steady', 480, 106), step('recovery', 480, 55)]),
-        ride('easy', 3, [step('steady', 3600, 65)]),
-        ride('ss', 4, [step('steady', 1200, 90)]),
+        ride('hit-c', 5, [step('steady', 480, 106)]),
+        ride('tempo-a', 6, [step('steady', 1200, 82)]),
+        ride('tempo-b', 7, [step('steady', 1200, 82)]),
+        ride('tempo-c', 8, [step('steady', 1200, 82, 3)]),
       ],
     })
 
     expect(result.violations).toEqual([])
-    expect(result.hardCount).toBe(2)
+    expect(result.hardCount).toBe(3)
+    expect(result.moderateBandCount).toBe(3)
   })
 
-  it('allows an easy ride beside a morning run and flags a hard ride and an overlap', () => {
-    const run = {
-      id: 'run',
-      kind: 'run' as const,
-      startsAt: new Date(2026, 10, 3, 7, 0, 0).toISOString(),
-      allDay: false,
-      durationMin: 50,
-      label: 'easy 50 min',
-    }
-    const easy = checkTrainingWeek({
-      ftpWatts: 250,
-      maxHardDaysPerWeek: 2,
-      blockers: [run],
-      rides: [ride('spin', 3, [step('steady', 3600, 65)])],
-    })
-    expect(easy.violations).toEqual([])
-
-    const hard = checkTrainingWeek({
-      ftpWatts: 250,
-      maxHardDaysPerWeek: 2,
-      blockers: [run],
-      rides: [ride('intervals', 3, [step('steady', 480, 106)])],
-    })
-    expect(hard.violations.join('\n')).toMatch(/shares the day with run Blocker/i)
-
-    const stacked = checkTrainingWeek({
-      ftpWatts: 250,
-      maxHardDaysPerWeek: 2,
-      blockers: [run],
-      rides: [
-        {
-          ...ride('spin', 3, [step('steady', 3600, 65)]),
-          startsAt: new Date(2026, 10, 3, 7, 15, 0).toISOString(),
-        },
-      ],
-    })
-    expect(stacked.violations.join('\n')).toMatch(/overlaps run Blocker/i)
-  })
-
-  it('flags two Blockers on the same window and ignores a social Blocker for training load', () => {
+  it('flags steps ERG cannot hold', () => {
     const result = checkTrainingWeek({
       ftpWatts: 250,
-      maxHardDaysPerWeek: 2,
-      blockers: [
-        {
-          id: 'gym',
-          kind: 'gym',
-          startsAt: new Date(2026, 10, 4, 7, 0, 0).toISOString(),
-          allDay: false,
-          durationMin: 60,
-          label: null,
-        },
-        {
-          id: 'swim',
-          kind: 'swim',
-          startsAt: new Date(2026, 10, 4, 7, 30, 0).toISOString(),
-          allDay: false,
-          durationMin: 45,
-          label: null,
-        },
+      rides: [
+        ride('sprints', 2, [step('steady', 10, null, 7), step('steady', 10, 160)]),
       ],
-      rides: [ride('spin', 4, [step('steady', 3600, 65)])],
     })
-    expect(result.violations.join('\n')).toMatch(/gym Blocker and swim Blocker overlap/i)
-    expect(result.violations.join('\n')).not.toMatch(/shares the day/i)
+    const text = result.violations.join('\n')
+    expect(text).toMatch(/zone 7/)
+    expect(text).toMatch(/160% FTP/)
+  })
+
+  it('flags a ride overlapping a Blocker, another ride, and two overlapping Blockers', () => {
+    const swim = {
+      id: 'swim',
+      kind: 'swim' as const,
+      startsAt: new Date(2026, 10, 3, 7, 30, 0).toISOString(),
+      allDay: false,
+      durationMin: 45,
+      label: null,
+    }
+    const early = {
+      ...ride('spin', 3, [step('steady', 3600, 65)]),
+      startsAt: new Date(2026, 10, 3, 7, 15, 0).toISOString(),
+    }
+    const result = checkTrainingWeek({
+      ftpWatts: 250,
+      blockers: [run, swim],
+      rides: [early, { ...early, id: 'spin-2', workout: { ...early.workout, name: 'spin-2' } }],
+    })
+    const text = result.violations.join('\n')
+    expect(text).toMatch(/overlaps run Blocker/i)
+    expect(text).toMatch(/run Blocker "easy 50 min" and swim Blocker overlap/i)
+    expect(text).toMatch(/spin-2 overlaps spin/)
+  })
+
+  it('reports a Scheduled Ride with no Workout and ignores skipped rides', () => {
+    const result = checkTrainingWeek({
+      ftpWatts: 250,
+      rides: [
+        { id: 'orphan', startsAt: noon(2), status: 'planned', workout: null },
+        { ...ride('skipped', 3, [step('steady', 10, 200)]), status: 'skipped' },
+      ],
+    })
+    expect(result.violations).toEqual(['Scheduled Ride orphan has no Workout.'])
+    expect(result.days).toEqual([])
+  })
+
+  it('digests every day in range with ride kind, planned zone time, and Blockers', () => {
+    const result = checkTrainingWeek({
+      ftpWatts: 250,
+      since: new Date(2026, 10, 2, 0, 0, 0).toISOString(),
+      until: new Date(2026, 10, 8, 23, 59, 0).toISOString(),
+      blockers: [run],
+      rides: [
+        ride('hit', 3, [
+          step('warmup', 600, 50),
+          step('steady', 480, 106),
+          step('recovery', 480, 55),
+          { type: 'open', durationSec: 120, targetWatts: null, percentFtp: null, zone: null },
+        ] as ReturnType<typeof step>[]),
+        ride('easy', 4, [step('steady', 3600, 65)]),
+      ],
+    })
+
+    expect(result.days.map((day) => day.date)).toEqual([
+      '2026-11-02',
+      '2026-11-03',
+      '2026-11-04',
+      '2026-11-05',
+      '2026-11-06',
+      '2026-11-07',
+      '2026-11-08',
+    ])
+    const tuesday = result.days[1]!
+    expect(tuesday.blockers).toMatchObject([{ id: 'run', kind: 'run', sport: true, label: 'easy 50 min' }])
+    expect(tuesday.rides).toMatchObject([
+      {
+        id: 'hit',
+        kind: 'hard',
+        moderateBand: false,
+        durationMin: 28,
+        zoneSec: { 1: 600, 2: 480, 3: 0, 4: 0, 5: 480, 6: 0, 7: 0 },
+        untargetedSec: 120,
+      },
+    ])
+    expect(result.days[2]!.rides).toMatchObject([{ id: 'easy', kind: 'easy' }])
+    expect(result.days[0]!.rides).toEqual([])
   })
 })
