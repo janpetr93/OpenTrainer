@@ -20,7 +20,8 @@ const toolNames = new Set(
 const skills = readdirSync(skillsDir, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => {
-    const text = readFileSync(join(skillsDir, entry.name, 'SKILL.md'), 'utf8')
+    // Windows checkouts may use CRLF; compare text with LF line endings.
+    const text = readFileSync(join(skillsDir, entry.name, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n')
     const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? ''
     const field = (key: string) =>
       new RegExp(`^${key}:\\s*(.+)$`, 'm').exec(frontmatter)?.[1]?.trim() ?? null

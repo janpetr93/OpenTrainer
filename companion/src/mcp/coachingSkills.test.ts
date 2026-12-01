@@ -19,7 +19,7 @@ describe('coaching skills on disk', () => {
 
   it('reads a listed skill and refuses other names', async () => {
     const text = await readCoachingSkill(repoSkills, 'opentrainer-prescription')
-    expect(text).toMatch(/^---\nname: opentrainer-prescription/)
+    expect(text).toMatch(/^---\r?\nname: opentrainer-prescription/)
     await expect(readCoachingSkill(repoSkills, '../../companion/.env')).rejects.toThrow(
       /Unknown coaching skill/,
     )
