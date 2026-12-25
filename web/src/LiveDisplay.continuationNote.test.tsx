@@ -23,12 +23,13 @@ function runner(freeRideFromSec: number | null, status: RunnerSnapshot['status']
     stepType: freeRideFromSec === null ? 'steady' : null,
     stepPlannedWatts: freeRideFromSec === null ? 200 : null,
     stepTargetWatts: 80,
+    simulationGradePercent: null,
     intensityPercent: 100,
     stepRemainingSec: freeRideFromSec === null ? 4 : 0,
     elapsedSec: freeRideFromSec === null ? 16 : freeRideFromSec + 30,
     totalSec: freeRideFromSec === null ? 20 : 0,
     targetChanged: false,
-    openStepBlocked: false,
+    simulationBlocked: false,
     freeRideFromSec,
   }
 }

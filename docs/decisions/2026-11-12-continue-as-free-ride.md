@@ -15,7 +15,7 @@ A **Workout** can **Continue as Free Ride** on the same clock and recording:
 
 - **Button** on the Ride screen, next to Skip interval, while running or paused.
 - **Plan end**: when the last step finishes or is skipped, the ride carries on as a Free Ride. A note under the timer says when the Workout ended and that Stop saves it all as one ride. Workouts no longer save on their own; Stop saves.
-- **Target**: the **Trainer** keeps the current step's ridden target (with any **Ride Intensity** applied), clamped to the Free Ride range. After the plan ends that is the last step's target. An **Open Step** leaves no target until the first nudge. From then on the keys and buttons set watts (Free Ride steps), not a percentage.
+- **Target**: the **Trainer** keeps the current step's ridden target (with any **Ride Intensity** applied), clamped to the Free Ride range. After the plan ends that is the last step's target. An **Open Step** carries on as a flat road. From then on the keys and buttons set watts (Free Ride steps), not a percentage, and the rider can let go of the target ([2026-12-25](./2026-12-25-free-ride-road-simulation.md)).
 - **The Activity**: one **Activity**, still linked to its **Workout** and **Scheduled Ride**. `freeRideFromSec` marks the switch. The saved planned **Power Profile** ends there, so completion reads 100% even if the rider left early. `targetPowerProfile` is the ridden part of the plan followed by the Free Ride targets. **Session Adherence** scores only the planned seconds; **Session Load** uses the whole ride.
 - **Strava**: the description gains a last line, `+ 25 min free ride`. Under a minute adds nothing.
 

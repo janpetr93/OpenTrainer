@@ -35,7 +35,9 @@ import {
 import { workoutNeedsFtp } from './domain/resolveTarget'
 import {
   DEFAULT_INTENSITY_PERCENT,
+  FLAT_GRADE_PERCENT,
   freeRideSeedWatts,
+  nudgeFreeRideGrade,
   nudgeFreeRideTarget,
   nudgeIntensityPercent,
   type RideKeyAction,
@@ -203,29 +205,32 @@ function App() {
   const pushErgTarget = useCallback(
     async (force: boolean) => {
       const snap = runner.getSnapshot()
-      if (snap.stepType === 'open') {
+      const gradePercent = snap.simulationGradePercent
+      if (gradePercent !== null) {
         // Keep the flag until the trainer can take the command again.
         if (!snapshot.ergControlAvailable) return
         if (ergPushInFlightRef.current) return
-        const openSec = Math.floor(snap.elapsedSec)
+        const simulationSec = Math.floor(snap.elapsedSec)
         if (
           !force &&
           !snap.targetChanged &&
-          openSec === lastErgPushSecRef.current
+          (snap.simulationBlocked ||
+            simulationSec === lastErgPushSecRef.current)
         ) {
           return
         }
-        lastErgPushSecRef.current = openSec
+        lastErgPushSecRef.current = simulationSec
         if (snap.targetChanged) {
           runner.clearTargetChanged()
           setRunnerSnap(runner.getSnapshot())
         }
         ergPushInFlightRef.current = true
         try {
-          const ok = await connection.setIndoorBikeSimulation()
+          const ok = await connection.setIndoorBikeSimulation(gradePercent)
           if (!ok) {
             runner.markSimulationRejected()
-            runner.pause(Date.now())
+            // A Free Ride rides on: the control says so and holding watts works.
+            if (snap.stepType === 'open') runner.pause(Date.now())
             setRunnerSnap(runner.getSnapshot())
           } else {
             runner.clearSimulationRejected()
@@ -278,6 +283,12 @@ function App() {
     },
     [connection, meterConnection, runner, snapshot.ergControlAvailable],
   )
+
+  // Connecting ends with the Control Probe, which leaves the trainer in ERG at
+  // the rider's current watts. After a mid-ride reconnect, ask again.
+  useEffect(() => {
+    if (snapshot.ergControlAvailable) runner.resendTarget()
+  }, [runner, snapshot.ergControlAvailable])
 
   const finishAndSave = useCallback(async () => {
     if (savingRef.current) return
@@ -492,6 +503,7 @@ function App() {
           intensityChanges: ride.intensityChanges,
           freeRideTargetWatts: ride.freeRideTargetWatts,
           freeRideTargetChanges: ride.freeRideTargetChanges,
+          freeRideGradePercent: ride.freeRideGradePercent,
         })
       } catch (error) {
         if (!cancelled) {
@@ -649,7 +661,7 @@ function App() {
     finishAndSave,
   ])
 
-  /** Ride Intensity (Workout) or Free Ride target change from a button or key. */
+  /** Ride Intensity (Workout), or Free Ride gradient or watts, from a button or key. */
   const onRideAdjust = useCallback(
     (action: RideKeyAction) => {
       const snap = runner.getSnapshot()
@@ -657,13 +669,23 @@ function App() {
       if (snap.stepType === 'open') return
       const now = Date.now()
       if (snap.workoutId !== null) {
+        if (action.kind === 'toggleHold') return
         runner.setIntensity(
           action.kind === 'reset'
             ? DEFAULT_INTENSITY_PERCENT
             : nudgeIntensityPercent(snap.intensityPercent, action.delta),
           now,
         )
-      } else if (action.kind === 'nudge') {
+      } else if (snap.stepTargetWatts !== null) {
+        if (action.kind === 'toggleHold') {
+          runner.releaseFreeRideTarget(now)
+        } else if (action.kind === 'nudge') {
+          runner.setFreeRideTarget(
+            nudgeFreeRideTarget(snap.stepTargetWatts, action.delta),
+            now,
+          )
+        }
+      } else if (action.kind === 'toggleHold') {
         const trainer = connection.getSnapshot()
         const powerMeter = meterConnection.getSnapshot()
         const live =
@@ -674,10 +696,18 @@ function App() {
             : trainer.powerStatus === 'fresh'
               ? trainer.watts
               : null
-        const seed = freeRideSeedWatts({ liveWatts: live, ftpWatts })
         runner.setFreeRideTarget(
-          nudgeFreeRideTarget(snap.stepTargetWatts, action.delta, seed),
+          freeRideSeedWatts({ liveWatts: live, ftpWatts }),
           now,
+        )
+      } else {
+        runner.setFreeRideGrade(
+          action.kind === 'reset'
+            ? FLAT_GRADE_PERCENT
+            : nudgeFreeRideGrade(
+                snap.simulationGradePercent ?? FLAT_GRADE_PERCENT,
+                action.delta,
+              ),
         )
       }
       // The ride tick sends the new target to the trainer within 250 ms.
@@ -705,7 +735,10 @@ function App() {
         rideMode: () => {
           const snap = runner.getSnapshot()
           if (!rideHoldsTheWindow(snap.status)) return null
-          return snap.workoutId === null ? 'freeRide' : 'workout'
+          if (snap.workoutId !== null) return 'workout'
+          return snap.stepTargetWatts === null
+            ? 'freeRideGradient'
+            : 'freeRideTarget'
         },
         onCommand: (command) => {
           if (command.kind !== 'togglePause') {
@@ -775,6 +808,7 @@ function App() {
       setActiveScheduledRideId(null)
       runner.startFreeRide(Date.now())
       refreshRunner()
+      void pushErgTarget(true)
       return
     }
 

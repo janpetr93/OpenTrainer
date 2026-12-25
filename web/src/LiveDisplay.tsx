@@ -8,6 +8,8 @@ import type { PowerSourceMode } from './domain/powerSourceMode'
 import { workoutNeedsFtp } from './domain/resolveTarget'
 import {
   DEFAULT_INTENSITY_PERCENT,
+  FLAT_GRADE_PERCENT,
+  formatGradePercent,
   type RideKeyAction,
 } from './domain/rideIntensity'
 import {
@@ -63,7 +65,7 @@ type Props = {
   onStop: () => void
   /** End the Workout and keep the same ride going as a Free Ride. */
   onContinueAsFreeRide: () => void
-  /** Ride Intensity (Workout) or Free Ride ERG target change. */
+  /** Ride Intensity (Workout), or Free Ride gradient or held watts. */
   onRideAdjust: (action: RideKeyAction) => void
 }
 
@@ -453,6 +455,18 @@ export function LiveDisplay({
                   <TargetTile runner={runner} />
                 )}
               {inWorkout &&
+                (isFreeRide || runner.stepCount === 0) &&
+                runner.simulationGradePercent !== null &&
+                snapshot.ergControlAvailable &&
+                !runner.simulationBlocked && (
+                  <div className="live-metric-tile">
+                    <span className="live-metric-label">Gradient</span>
+                    <span className="live-metric-value">
+                      {formatGradePercent(runner.simulationGradePercent)}
+                    </span>
+                  </div>
+                )}
+              {inWorkout &&
                 !(isFreeRide || runner.stepCount === 0) && (
                   <>
                     <TargetTile runner={runner} />
@@ -591,7 +605,7 @@ export function LiveDisplay({
                         <strong>{formatClock(runner.elapsedSec)}</strong>
                       </span>
                     </p>
-                    {runner.openStepBlocked && (
+                    {runner.simulationBlocked && (
                       <p className="muted">
                         Trainer stayed in ERG. Resume tries flat simulation
                         again.
@@ -621,13 +635,26 @@ export function LiveDisplay({
       {riding &&
         runner.stepType !== 'open' &&
         (isFreeRide || runner.stepCount === 0 ? (
-          <RideIntensityControl
-            mode="freeRide"
-            targetWatts={runner.stepTargetWatts}
-            ftpWatts={ftpWatts}
-            ergAvailable={snapshot.ergControlAvailable}
-            onNudge={(delta) => onRideAdjust({ kind: 'nudge', delta })}
-          />
+          runner.stepTargetWatts === null ? (
+            <RideIntensityControl
+              mode="freeRideGradient"
+              gradePercent={runner.simulationGradePercent ?? FLAT_GRADE_PERCENT}
+              blocked={runner.simulationBlocked}
+              ergAvailable={snapshot.ergControlAvailable}
+              onNudge={(delta) => onRideAdjust({ kind: 'nudge', delta })}
+              onReset={() => onRideAdjust({ kind: 'reset' })}
+              onToggleHold={() => onRideAdjust({ kind: 'toggleHold' })}
+            />
+          ) : (
+            <RideIntensityControl
+              mode="freeRideTarget"
+              targetWatts={runner.stepTargetWatts}
+              ftpWatts={ftpWatts}
+              ergAvailable={snapshot.ergControlAvailable}
+              onNudge={(delta) => onRideAdjust({ kind: 'nudge', delta })}
+              onToggleHold={() => onRideAdjust({ kind: 'toggleHold' })}
+            />
+          )
         ) : (
           <RideIntensityControl
             mode="workout"

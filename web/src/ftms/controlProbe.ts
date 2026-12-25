@@ -54,15 +54,16 @@ export function buildRequestControlCommand(): BufferSource {
 }
 
 /**
- * Flat indoor-bike simulation: 0% grade, no wind, Crr 0.004, Cw 0.51 kg/m.
- * FTMS opcode 0x11, little-endian wind (0.001 m/s) and grade (0.01%).
+ * Indoor-bike simulation of a road at `gradePercent`: no wind, Crr 0.004,
+ * Cw 0.51 kg/m. FTMS opcode 0x11, little-endian wind (0.001 m/s) and grade
+ * (0.01%).
  */
-export function buildFlatSimulationCommand(): ArrayBuffer {
+export function buildSimulationCommand(gradePercent: number): ArrayBuffer {
   const buffer = new ArrayBuffer(7)
   const view = new DataView(buffer)
   view.setUint8(0, CONTROL_OP_SET_INDOOR_BIKE_SIMULATION)
   view.setInt16(1, 0, true)
-  view.setInt16(3, 0, true)
+  view.setInt16(3, Math.round(gradePercent * 100), true)
   view.setUint8(5, 40)
   view.setUint8(6, 51)
   return buffer

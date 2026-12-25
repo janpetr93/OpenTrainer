@@ -285,12 +285,94 @@ describe('WorkoutRunner Ride Intensity', () => {
 })
 
 describe('WorkoutRunner Free Ride targets', () => {
-  it('has no target until the rider sets one', () => {
+  it('starts on a flat road and asks the trainer for it', () => {
     const runner = new WorkoutRunner()
     runner.startFreeRide(0)
-    expect(runner.getSnapshot().stepTargetWatts).toBeNull()
-    expect(runner.getSnapshot().targetChanged).toBe(false)
+    expect(runner.getSnapshot()).toMatchObject({
+      stepTargetWatts: null,
+      simulationGradePercent: 0,
+      targetChanged: true,
+    })
     expect(runner.getTargetPowerProfile()).toBeNull()
+  })
+
+  it('changes the gradient, but not while watts are held', () => {
+    const runner = new WorkoutRunner()
+    runner.startFreeRide(0)
+    runner.clearTargetChanged()
+    runner.setFreeRideGrade(2.5)
+    expect(runner.getSnapshot()).toMatchObject({
+      simulationGradePercent: 2.5,
+      targetChanged: true,
+    })
+
+    runner.setFreeRideTarget(150, 1_000)
+    runner.setFreeRideGrade(6)
+    expect(runner.getSnapshot()).toMatchObject({
+      stepTargetWatts: 150,
+      simulationGradePercent: null,
+    })
+    runner.releaseFreeRideTarget(2_000)
+    expect(runner.getSnapshot()).toMatchObject({
+      stepTargetWatts: null,
+      simulationGradePercent: 2.5,
+      targetChanged: true,
+    })
+  })
+
+  it('records held watts only while they are held', () => {
+    const runner = new WorkoutRunner()
+    runner.startFreeRide(0)
+    runner.setFreeRideTarget(150, 30_000)
+    runner.releaseFreeRideTarget(60_000)
+    runner.tick(90_000)
+    expect(runner.getTargetPowerProfile()).toEqual([
+      { tSec: 30, watts: 150 },
+      { tSec: 60, watts: 150 },
+      { tSec: 60, watts: null },
+    ])
+  })
+
+  it('has no target profile when watts were let go within the same second', () => {
+    const runner = new WorkoutRunner()
+    runner.startFreeRide(0)
+    runner.setFreeRideTarget(150, 30_000)
+    runner.releaseFreeRideTarget(30_400)
+    runner.tick(90_000)
+    expect(runner.getTargetPowerProfile()).toBeNull()
+  })
+
+  it('rides on when the trainer rejects the gradient, and retries on request', () => {
+    const runner = new WorkoutRunner()
+    runner.startFreeRide(0)
+    runner.clearTargetChanged()
+    runner.markSimulationRejected()
+    expect(runner.getSnapshot()).toMatchObject({
+      status: 'running',
+      simulationBlocked: true,
+    })
+    runner.setFreeRideGrade(0)
+    expect(runner.getSnapshot()).toMatchObject({
+      simulationBlocked: false,
+      targetChanged: true,
+    })
+
+    runner.markSimulationRejected()
+    runner.setFreeRideTarget(150, 1_000)
+    expect(runner.getSnapshot().simulationBlocked).toBe(false)
+  })
+
+  it('asks for the target again after a reconnect, only while a ride is open', () => {
+    const runner = new WorkoutRunner()
+    runner.resendTarget()
+    expect(runner.getSnapshot().targetChanged).toBe(false)
+    runner.startFreeRide(0)
+    runner.clearTargetChanged()
+    runner.resendTarget()
+    expect(runner.getSnapshot().targetChanged).toBe(true)
+    runner.stop(1_000)
+    runner.resendTarget()
+    expect(runner.getSnapshot().targetChanged).toBe(false)
   })
 
   it('sets and changes the ERG target', () => {
@@ -374,12 +456,14 @@ describe('WorkoutRunner Free Ride targets', () => {
     const open = runner.getSnapshot()
     expect(open.stepType).toBe('open')
     expect(open.stepTargetWatts).toBeNull()
+    expect(open.simulationGradePercent).toBe(0)
     runner.setIntensity(90, 10_000)
     expect(runner.getSnapshot().intensityPercent).toBe(80)
 
     runner.tick(30_000)
     expect(runner.getSnapshot().stepType).toBe('cooldown')
     expect(runner.getSnapshot().stepTargetWatts).toBe(64)
+    expect(runner.getSnapshot().simulationGradePercent).toBeNull()
   })
 
   it('retries simulation when an Open Step resumes', () => {
@@ -405,7 +489,7 @@ describe('WorkoutRunner Free Ride targets', () => {
     runner.clearTargetChanged()
     runner.markSimulationRejected()
     runner.pause(1_000)
-    expect(runner.getSnapshot().openStepBlocked).toBe(true)
+    expect(runner.getSnapshot().simulationBlocked).toBe(true)
     runner.resume(2_000)
     expect(runner.getSnapshot().targetChanged).toBe(true)
     expect(runner.getSnapshot().status).toBe('running')
@@ -446,6 +530,28 @@ describe('WorkoutRunner continue as Free Ride', () => {
       { tSec: 9, watts: 200 },
       { tSec: 9, watts: 150 },
       { tSec: 12, watts: 150 },
+    ])
+  })
+
+  it('lets go of the held target onto a flat road', () => {
+    const runner = new WorkoutRunner()
+    runner.start(sampleWorkout, 0)
+    runner.tick(7_000)
+    runner.continueAsFreeRide(7_000)
+    runner.releaseFreeRideTarget(9_000)
+    runner.tick(12_000)
+    expect(runner.getSnapshot()).toMatchObject({
+      stepTargetWatts: null,
+      simulationGradePercent: 0,
+    })
+    expect(runner.getTargetPowerProfile()).toEqual([
+      { tSec: 0, watts: 100 },
+      { tSec: 5, watts: 100 },
+      { tSec: 5, watts: 200 },
+      { tSec: 7, watts: 200 },
+      { tSec: 7, watts: 200 },
+      { tSec: 9, watts: 200 },
+      { tSec: 9, watts: null },
     ])
   })
 
@@ -499,7 +605,7 @@ describe('WorkoutRunner continue as Free Ride', () => {
     ])
   })
 
-  it('leaves no target when leaving from an Open Step', () => {
+  it('carries on as a flat road when leaving from an Open Step', () => {
     const runner = new WorkoutRunner()
     runner.start(
       {
@@ -529,6 +635,7 @@ describe('WorkoutRunner continue as Free Ride', () => {
     runner.tick(15_000)
     runner.continueAsFreeRide(15_000)
     expect(runner.getSnapshot().stepTargetWatts).toBeNull()
+    expect(runner.getSnapshot().simulationGradePercent).toBe(0)
     expect(runner.getTargetPowerProfile()).toEqual([
       { tSec: 0, watts: 100 },
       { tSec: 10, watts: 100 },
@@ -602,5 +709,22 @@ describe('WorkoutRunner restore paused', () => {
     restored.resume(10_000)
     restored.tick(12_000)
     expect(restored.getSnapshot().elapsedSec).toBe(6)
+  })
+
+  it('reopens a Free Ride on its gradient, also behind held watts', () => {
+    const runner = new WorkoutRunner()
+    runner.startFreeRide(0)
+    runner.setFreeRideGrade(3)
+    runner.pause(4_000)
+    const road = new WorkoutRunner()
+    road.restorePaused(null, runner.getProgress()!)
+    expect(road.getSnapshot().simulationGradePercent).toBe(3)
+
+    runner.setFreeRideTarget(180, 4_000)
+    const held = new WorkoutRunner()
+    held.restorePaused(null, runner.getProgress()!)
+    expect(held.getSnapshot().stepTargetWatts).toBe(180)
+    held.releaseFreeRideTarget(5_000)
+    expect(held.getSnapshot().simulationGradePercent).toBe(3)
   })
 })

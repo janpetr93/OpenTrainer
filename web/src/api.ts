@@ -348,7 +348,9 @@ export type InProgressRide = {
   intensityPercent: number
   intensityChanges: { tSec: number; percent: number }[]
   freeRideTargetWatts: number | null
-  freeRideTargetChanges: { tSec: number; watts: number }[]
+  /** Null watts: the rider let go of the target and rode the gradient. */
+  freeRideTargetChanges: { tSec: number; watts: number | null }[]
+  freeRideGradePercent: number
 }
 
 export type InProgressRideInput = Omit<InProgressRide, 'updatedAt'>

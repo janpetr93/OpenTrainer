@@ -5,6 +5,8 @@ status: active
 
 # Ride Intensity mid-workout and target watts in a Free Ride
 
+> The **Free Ride targets** part is replaced by [2026-12-25-free-ride-road-simulation](./2026-12-25-free-ride-road-simulation.md). Ride Intensity still applies.
+
 ## Context
 
 A rider in ERG on a Z2 ride or a threshold over-under (FTP 280 W) who is tired after the first interval had two choices: hold every planned watt or Stop and lose the rest of the **Workout**. There was no way to ride, say, 80% of the plan. A **Free Ride** sent no ERG target at all, so the **Trainer** held whatever setpoint the **Control Probe** or the last **Workout** had left. The rider could not see that setpoint or change it.

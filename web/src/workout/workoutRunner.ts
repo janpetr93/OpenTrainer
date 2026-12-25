@@ -12,7 +12,9 @@ import { expandWorkoutItems } from '../domain/workoutItems'
 import { resolveStepWatts, workoutNeedsFtp } from '../domain/resolveTarget'
 import {
   DEFAULT_INTENSITY_PERCENT,
+  FLAT_GRADE_PERCENT,
   applyIntensityToProfile,
+  clampFreeRideGradePercent,
   clampFreeRideTargetWatts,
   clampIntensityPercent,
   freeRideTargetProfile,
@@ -31,6 +33,7 @@ export type RideProgress = {
   intensityChanges: IntensityChange[]
   freeRideTargetWatts: number | null
   freeRideTargetChanges: FreeRideTargetChange[]
+  freeRideGradePercent: number
 }
 
 export type RunnerStatus =
@@ -51,9 +54,15 @@ export type RunnerSnapshot = {
   stepPlannedWatts: number | null
   /**
    * Target the trainer should hold: planned × Ride Intensity in a Workout,
-   * the rider-set watts in a Free Ride (null until set).
+   * the watts held in a Free Ride (null while riding the gradient).
    */
   stepTargetWatts: number | null
+  /**
+   * Road gradient the trainer should simulate instead of holding watts: 0 in
+   * an Open Step, the rider's gradient in a Free Ride. Null while a target is
+   * held in ERG.
+   */
+  simulationGradePercent: number | null
   /** Ride Intensity percent (100 = as planned; always 100 in a Free Ride). */
   intensityPercent: number
   stepRemainingSec: number
@@ -61,8 +70,8 @@ export type RunnerSnapshot = {
   totalSec: number
   /** True when the active step target changed (start / skip / auto-advance). */
   targetChanged: boolean
-  /** Simulation was rejected on the current Open Step, so the trainer stayed in ERG. */
-  openStepBlocked: boolean
+  /** The trainer rejected the simulation it should be in, so it stayed in ERG. */
+  simulationBlocked: boolean
   /**
    * Elapsed second where a Workout continued as a Free Ride (button, last
    * step skipped, or plan ended); null otherwise. The ride and its recording
@@ -75,7 +84,7 @@ type FlatWorkout = Omit<Workout, 'steps'> & { steps: WorkoutStep[] }
 
 type Internal = {
   workout: FlatWorkout | null
-  /** Unstructured ride — no steps / ERG targets; stop ends the Activity. */
+  /** Unstructured ride — no steps; stop ends the Activity. */
   freeRide: boolean
   ftpWatts: number | null
   status: RunnerStatus
@@ -91,8 +100,11 @@ type Internal = {
   plannedProfile: PowerProfilePoint[]
   intensityPercent: number
   intensityChanges: IntensityChange[]
+  /** Watts held in ERG, or null while the trainer simulates the gradient. */
   freeRideTargetWatts: number | null
   freeRideTargetChanges: FreeRideTargetChange[]
+  /** Kept while watts are held, so letting go returns to the same road. */
+  freeRideGradePercent: number
   /** Set when a Workout continued as a Free Ride; the plan ends here. */
   freeRideFromSec: number | null
   simulationRejected: boolean
@@ -148,6 +160,7 @@ function idleState(): Internal {
     intensityChanges: [],
     freeRideTargetWatts: null,
     freeRideTargetChanges: [],
+    freeRideGradePercent: FLAT_GRADE_PERCENT,
     freeRideFromSec: null,
     simulationRejected: false,
   }
@@ -162,12 +175,13 @@ const IDLE_SNAPSHOT: RunnerSnapshot = {
   stepType: null,
   stepPlannedWatts: null,
   stepTargetWatts: null,
+  simulationGradePercent: null,
   intensityPercent: DEFAULT_INTENSITY_PERCENT,
   stepRemainingSec: 0,
   elapsedSec: 0,
   totalSec: 0,
   targetChanged: false,
-  openStepBlocked: false,
+  simulationBlocked: false,
   freeRideFromSec: null,
 }
 
@@ -198,11 +212,16 @@ export class WorkoutRunner {
     if (status === 'idle') return { ...IDLE_SNAPSHOT }
 
     if (freeRide) {
+      const onGradient = freeRideTargetWatts === null
       return {
         ...IDLE_SNAPSHOT,
         status,
         workoutName: 'Free Ride',
         stepTargetWatts: freeRideTargetWatts,
+        simulationGradePercent: onGradient
+          ? this.state.freeRideGradePercent
+          : null,
+        simulationBlocked: onGradient && this.state.simulationRejected,
         elapsedSec: Math.floor(elapsedSec),
         targetChanged,
         freeRideFromSec: this.state.freeRideFromSec,
@@ -229,8 +248,9 @@ export class WorkoutRunner {
       stepType: step.type,
       stepPlannedWatts: planned,
       stepTargetWatts: target,
+      simulationGradePercent: step.type === 'open' ? FLAT_GRADE_PERCENT : null,
       intensityPercent,
-      openStepBlocked:
+      simulationBlocked:
         this.state.simulationRejected && step.type === 'open',
       totalSec,
       freeRideFromSec: null,
@@ -259,7 +279,7 @@ export class WorkoutRunner {
    * end), or the Free Ride targets up to now. A Workout that continued as a
    * Free Ride gives the ridden part of the plan, then the Free Ride targets,
    * so the profile starts at 0 s like the plan. Null when the plan ran at
-   * 100% throughout or no Free Ride target was set.
+   * 100% throughout or the Free Ride never held watts.
    */
   getTargetPowerProfile(): PowerProfilePoint[] | null {
     const { status, freeRide, workout, freeRideFromSec } = this.state
@@ -277,7 +297,7 @@ export class WorkoutRunner {
         const combined = [...ridden, ...points]
         return combined.length >= 2 ? combined : null
       }
-      return points.length >= 2 ? points : null
+      return points.some((point) => point.watts !== null) ? points : null
     }
     if (!workout) return null
     const changes = this.state.intensityChanges
@@ -305,19 +325,61 @@ export class WorkoutRunner {
     this.state.targetChanged = true
   }
 
-  /** Free Ride ERG target in watts (held until changed or Stop). */
+  /** Hold watts in ERG during a Free Ride, until changed, let go, or Stop. */
   setFreeRideTarget(watts: number, nowMs: number): void {
+    if (!this.freeRideActive()) return
+    this.changeFreeRideTarget(clampFreeRideTargetWatts(watts), nowMs)
+  }
+
+  /** Let go of the held watts and simulate the gradient again. */
+  releaseFreeRideTarget(nowMs: number): void {
+    if (!this.freeRideActive()) return
+    this.changeFreeRideTarget(null, nowMs)
+  }
+
+  /**
+   * Road gradient for a Free Ride. Ignored while watts are held. Setting the
+   * same gradient again retries one the trainer rejected.
+   */
+  setFreeRideGrade(percent: number): void {
+    if (!this.freeRideActive() || this.state.freeRideTargetWatts !== null) return
+    const next = clampFreeRideGradePercent(percent)
+    if (
+      next === this.state.freeRideGradePercent &&
+      !this.state.simulationRejected
+    ) {
+      return
+    }
+    this.state.freeRideGradePercent = next
+    this.state.simulationRejected = false
+    this.state.targetChanged = true
+  }
+
+  private freeRideActive(): boolean {
     const { status, freeRide } = this.state
-    if (status !== 'running' && status !== 'paused') return
-    if (!freeRide) return
-    const next = clampFreeRideTargetWatts(watts)
-    if (next === this.state.freeRideTargetWatts) return
+    return freeRide && (status === 'running' || status === 'paused')
+  }
+
+  private changeFreeRideTarget(watts: number | null, nowMs: number): void {
+    if (watts === this.state.freeRideTargetWatts) return
     this.syncElapsed(nowMs)
-    this.state.freeRideTargetWatts = next
+    this.state.freeRideTargetWatts = watts
     this.state.freeRideTargetChanges = pushChange(
       this.state.freeRideTargetChanges,
-      { tSec: Math.floor(this.state.elapsedSec), watts: next },
+      { tSec: Math.floor(this.state.elapsedSec), watts },
     )
+    this.state.simulationRejected = false
+    this.state.targetChanged = true
+  }
+
+  /**
+   * Ask for the current target or gradient again. Connecting ends with the
+   * Control Probe, which leaves the trainer in ERG at the rider's watts.
+   */
+  resendTarget(): void {
+    const { status } = this.state
+    if (status !== 'running' && status !== 'paused') return
+    this.state.simulationRejected = false
     this.state.targetChanged = true
   }
 
@@ -339,6 +401,7 @@ export class WorkoutRunner {
       freeRideTargetChanges: this.state.freeRideTargetChanges.map((change) => ({
         ...change,
       })),
+      freeRideGradePercent: this.state.freeRideGradePercent,
     }
   }
 
@@ -360,6 +423,9 @@ export class WorkoutRunner {
         freeRideTargetChanges: progress.freeRideTargetChanges.map((change) => ({
           ...change,
         })),
+        freeRideGradePercent: clampFreeRideGradePercent(
+          progress.freeRideGradePercent,
+        ),
       }
       return
     }
@@ -391,6 +457,9 @@ export class WorkoutRunner {
       freeRideTargetChanges: progress.freeRideTargetChanges.map((change) => ({
         ...change,
       })),
+      freeRideGradePercent: clampFreeRideGradePercent(
+        progress.freeRideGradePercent,
+      ),
       freeRideFromSec: progress.freeRideFromSec,
     }
   }
@@ -400,7 +469,7 @@ export class WorkoutRunner {
     this.state.targetChanged = false
   }
 
-  /** Open Step could not leave ERG. The ride should pause on this step. */
+  /** The trainer could not leave ERG. An Open Step should pause on this. */
   markSimulationRejected(): void {
     this.state.simulationRejected = true
   }
@@ -440,7 +509,7 @@ export class WorkoutRunner {
   /**
    * End the Workout here and keep riding as a Free Ride on the same clock and
    * recording. The trainer holds the current step's target until the rider
-   * changes it; an Open Step leaves no target.
+   * changes it or lets go; an Open Step carries on as a flat road.
    */
   continueAsFreeRide(nowMs: number): void {
     const { status, freeRide, workout } = this.state
@@ -451,12 +520,14 @@ export class WorkoutRunner {
     this.switchToFreeRide(Math.floor(this.state.elapsedSec), step)
   }
 
+  /** Start on a flat road: the watts follow the rider's legs and gears. */
   startFreeRide(nowMs: number): void {
     this.state = {
       ...idleState(),
       freeRide: true,
       status: 'running',
       segmentStartedAtMs: nowMs,
+      targetChanged: true,
     }
   }
 
