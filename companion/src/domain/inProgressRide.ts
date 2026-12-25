@@ -26,7 +26,10 @@ export type InProgressRide = {
   intensityPercent: number
   intensityChanges: { tSec: number; percent: number }[]
   freeRideTargetWatts: number | null
-  freeRideTargetChanges: { tSec: number; watts: number }[]
+  /** Null watts: the rider let go of the target and rode the gradient. */
+  freeRideTargetChanges: { tSec: number; watts: number | null }[]
+  /** Road gradient of a Free Ride; 0 in rides stored before it existed. */
+  freeRideGradePercent: number
 }
 
 const MAX_POINTS = 100_000
@@ -107,7 +110,7 @@ function parseTimed(
   value: unknown,
   field: string,
   key: 'percent' | 'watts',
-): { tSec: number; percent: number }[] | { tSec: number; watts: number }[] {
+): { tSec: number; percent: number }[] | { tSec: number; watts: number | null }[] {
   if (!Array.isArray(value)) throw new Error(`${field} must be an array`)
   return value.map((item, index) => {
     if (!item || typeof item !== 'object') {
@@ -116,9 +119,12 @@ function parseTimed(
     const row = item as Record<string, unknown>
     return {
       tSec: parseNonNegative(row.tSec, `${field}[${index}].tSec`),
-      [key]: parseNonNegative(row[key], `${field}[${index}].${key}`),
+      [key]:
+        key === 'watts' && row[key] === null
+          ? null
+          : parseNonNegative(row[key], `${field}[${index}].${key}`),
     }
-  }) as { tSec: number; percent: number }[] | { tSec: number; watts: number }[]
+  }) as { tSec: number; percent: number }[] | { tSec: number; watts: number | null }[]
 }
 
 /** Accept a checkpoint body. `updatedAt` is filled when the store writes it. */
@@ -186,7 +192,9 @@ export function parseInProgressRide(body: unknown): InProgressRide {
       record.freeRideTargetChanges,
       'freeRideTargetChanges',
       'watts',
-    ) as { tSec: number; watts: number }[],
+    ) as { tSec: number; watts: number | null }[],
+    freeRideGradePercent:
+      parseNullableNumber(record.freeRideGradePercent, 'freeRideGradePercent') ?? 0,
   }
 }
 

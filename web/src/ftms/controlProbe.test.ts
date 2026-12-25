@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildFlatSimulationCommand,
+  buildSimulationCommand,
   interpretControlPointResponse,
 } from './controlProbe'
 
@@ -25,9 +25,16 @@ describe('interpretControlPointResponse', () => {
   })
 })
 
-describe('buildFlatSimulationCommand', () => {
+describe('buildSimulationCommand', () => {
   it('encodes flat indoor-bike simulation at 0% grade', () => {
-    const bytes = new Uint8Array(buildFlatSimulationCommand())
+    const bytes = new Uint8Array(buildSimulationCommand(0))
     expect([...bytes]).toEqual([0x11, 0, 0, 0, 0, 40, 51])
+  })
+
+  it('encodes the grade in 0.01% steps, little-endian and signed', () => {
+    const climb = new Uint8Array(buildSimulationCommand(3.5))
+    expect([...climb]).toEqual([0x11, 0, 0, 0x5e, 0x01, 40, 51])
+    const descent = new DataView(buildSimulationCommand(-1.5))
+    expect(descent.getInt16(3, true)).toBe(-150)
   })
 })

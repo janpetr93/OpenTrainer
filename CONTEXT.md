@@ -114,8 +114,12 @@ One of: disconnected, connecting, connected, or disconnected-with-reconnect (lin
 Rider-set percent (50–150%, default 100) applied mid-ride to a **Workout**'s resolved targets, from the current step onward; changed with on-screen ±1% / ±5% / Reset or keys (↑/↓, Shift, R) on any tab while riding. In meter-primary, **ERG Calibration** and trim act on the scaled target. Resets to 100% at each **Start**.
 _Avoid_: Difficulty, ERG bias, changing FTP mid-ride
 
+**Free Ride Gradient**:
+The road grade the **Trainer** simulates during a **Free Ride**, so watts follow the rider's cadence and gearing. Starts flat (0%); changed by ±0.5% / ±1% (−5% to 15%) with buttons or ↑/↓, and back to flat with R.
+_Avoid_: Resistance level, ERG, slope target
+
 **Free Ride Target**:
-Watts the rider asks the **Trainer** to hold in ERG during a **Free Ride**; unset until the first nudge (±5 / ±25 W or ↑/↓ keys), which starts from current **Live Power**. Cannot be switched back off for that ride.
+Watts the rider asks the **Trainer** to hold in ERG during a **Free Ride**, instead of the **Free Ride Gradient**. Off until Hold watts (or H), which starts from current **Live Power**; changed by ±5 / ±25 W. Back to gradient (or H) switches it off again.
 _Avoid_: Workout target, Ride Intensity (that is a percent of a plan)
 
 **Control Probe**:
@@ -152,7 +156,7 @@ _Avoid_: Frozen-only watts (unless the step is absolute-watts-only)
 
 **Open Step**:
 A **Workout** step with a duration and no **Target Prescription**; while it runs the **Trainer** leaves ERG for flat indoor-bike simulation (0% grade), and the next step that has a **Target Prescription** returns to ERG.
-_Avoid_: Free Ride, free-spin, Free Ride Target
+_Avoid_: Free Ride, free-spin, Free Ride Target, Free Ride Gradient
 
 **Scheduled Ride**:
 A **Workout** placed on a calendar date/time for planned training, optionally with a **Session Purpose**, with status `planned` / `completed` / `skipped` (derived **missed** when still planned and `startsAt` is past).
@@ -209,7 +213,7 @@ _Avoid_: Invented HR/cadence
 An **Activity** recorded without starting from a **Workout** or **Scheduled Ride** — achieved **Power Profile** only, no planned overlay.
 
 **Continue as Free Ride**:
-Ending a **Workout** mid-ride and riding on in the same **Activity** as a **Free Ride**: the clock and recording carry on, and the **Trainer** holds the current step's ridden target until the rider changes it. It happens on the button, when the last step is skipped, and when the plan runs out. `freeRideFromSec` marks the switch; the planned **Power Profile** ends there.
+Ending a **Workout** mid-ride and riding on in the same **Activity** as a **Free Ride**: the clock and recording carry on, and the **Trainer** holds the current step's ridden target until the rider changes it or goes back to the **Free Ride Gradient**. It happens on the button, when the last step is skipped, and when the plan runs out. `freeRideFromSec` marks the switch; the planned **Power Profile** ends there.
 _Avoid_: Extend workout, overtime
 
 **Training Calendar**:
@@ -275,7 +279,8 @@ _Avoid_: Sync (implies two-way), Gmail calendar (the product is Google Calendar)
 - An **Open Step** does not change session kind. `check_training_week` and `sessionKind` stay based on prescribed steady targets; the planning model reads the step and **Session Purpose**.
 - **Ride Intensity** and its keys do nothing during an **Open Step**. An intensity set earlier still applies when ERG resumes.
 - A **Scheduled Ride** on the **Training Calendar** day detail and Ride panel shows that **Workout**’s duration and planned **Power Profile** (current **FTP**; `%FTP`/zone plans need FTP set to preview).
-- A **Free Ride** is an **Activity** with no planned **Power Profile**.
+- A **Free Ride** is an **Activity** with no planned **Power Profile**. The **Trainer** simulates the **Free Ride Gradient** unless a **Free Ride Target** is held. If it rejects the gradient, the ride goes on and the Ride tab says so.
+- The **Control Probe** leaves the **Trainer** in ERG. When control comes back during a ride, the current target or gradient is sent again.
 - A **Workout** that hit **Continue as Free Ride** stays one **Activity**, linked to its **Workout** and **Scheduled Ride**. **Session Adherence** scores only the planned part; the free-ride minutes count for **Session Load**. A **Workout** no longer saves itself when the plan ends: Stop saves.
 - The **Training Calendar** shows **Scheduled Ride**s, **Blocker**s, and **Activity**s (past).
 - A **Calendar Mirror** copies **Scheduled Ride**s and **Blocker**s onto a dedicated OpenTrainer Google calendar and leaves them there when the companion is stopped. Reschedule moves the ride event; skip, delete, and clear remove it; complete leaves it. A **Blocker** event uses the label, or the kind name when the label is empty, and the window or the whole day. Delete and clear remove it. A past **Blocker** stays until MCP removes it. First connect copies planned rides and **Blocker**s from the start of today onward. Unlink forgets the authorization and leaves the Google calendar in place. Edits made in Google are not imported; the next reconcile restores the OpenTrainer time. It does not copy **Activity**s.
@@ -377,7 +382,7 @@ _Avoid_: Sync (implies two-way), Gmail calendar (the product is Google Calendar)
 | **Workout Repeat** | `companion/src/domain/workoutItems.ts` and `web/src/domain/workoutItems.ts` — expanded for the planned **Power Profile** and the **Workout** runner |
 | **Workout** runner | `web/src/workout/workoutRunner.ts` — start/pause/resume/skip/stop + ERG targets |
 | **Open Step** | Step type `open` on a **Workout**; flat simulation `web/src/ftms/controlProbe.ts`; runner ignores **Ride Intensity** while it is current |
-| **Ride Intensity** / **Free Ride Target** | `web/src/domain/rideIntensity.ts` (scaling, ridden-target profile, keys); runner `setIntensity` / `setFreeRideTarget`; UI `web/src/RideIntensityControl.tsx`; app-wide keys in `App.tsx` |
+| **Ride Intensity** / **Free Ride Gradient** / **Free Ride Target** | `web/src/domain/rideIntensity.ts` (scaling, ridden-target profile, keys); runner `setIntensity` / `setFreeRideGrade` / `setFreeRideTarget` / `releaseFreeRideTarget`; UI `web/src/RideIntensityControl.tsx`; app-wide keys in `App.tsx` |
 | MCP | `companion/src/mcp/server.ts` — week-planning (`get_rider_profile`, `get_mmp`, `set_ftp`, `set_training_intent`, workouts, calendar, `clear_scheduled_rides`, `list_blockers`, `clear_blockers`) |
 | **Rider Profile** | `companion/data/profile.json`; GET `/api/profile`; UI Profile tab (read-only); MCP `set_ftp` / `get_rider_profile`; resolve `web/src/domain/resolveTarget.ts` |
 | **Training Intent** | On **Rider Profile** / `profile.json`; UI Profile tab (read-only); MCP `set_training_intent` (see `docs/decisions/2026-10-10-training-intent-not-chat-only.md`, `docs/decisions/2026-10-10-mcp-writes-rider-profile.md`) |
@@ -392,7 +397,7 @@ _Avoid_: Sync (implies two-way), Gmail calendar (the product is Google Calendar)
 - "Session" — resolved: do not use; say **Workout**, **Scheduled Ride**, or **Activity**.
 - "Power curve" — session chart is **Power Profile**; lifetime bests are **Mean Maximal Power** (Profile).
 - **Free Ride** — resolved: allowed; planned **Power Profile** omitted.
-- "free ride block" inside a **Workout** — resolved: **Open Step** (flat simulation for that step). **Free Ride** stays a whole **Activity** with no plan.
+- "free ride block" inside a **Workout** — resolved: **Open Step** (flat simulation for that step). **Free Ride** stays a whole **Activity** with no plan; it uses the same simulation, with a **Free Ride Gradient** the rider can change.
 - "keep riding after the workout" — resolved: **Continue as Free Ride**. The tail is not an **Open Step** (the plan has ended) and not a second **Activity** (see `docs/decisions/2026-11-12-continue-as-free-ride.md`).
 - **Training Calendar** — resolved: app-local view of **Scheduled Ride**s, **Blocker**s, and past **Activity**s. Outbound **Calendar Mirror** is separate (see `docs/decisions/2026-10-19-google-calendar-one-way-mirror.md` and `docs/decisions/2026-11-11-calendar-blocker.md`).
 - Build order — resolved: slice1 Bluetooth proof → slice2 local store+MCP → slice3 runner/recording → slice4 export/Power Profile UI → slice5 Training Calendar.

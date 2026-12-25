@@ -526,8 +526,12 @@ describe('HTTP API', () => {
       freeRide: true,
       intensityPercent: 100,
       intensityChanges: [],
-      freeRideTargetWatts: 150,
-      freeRideTargetChanges: [{ tSec: 0, watts: 150 }],
+      freeRideTargetWatts: null,
+      freeRideTargetChanges: [
+        { tSec: 0, watts: 150 },
+        { tSec: 30, watts: null },
+      ],
+      freeRideGradePercent: -1.5,
     }
     await withServer(store, async (baseUrl) => {
       const put = await fetch(`${baseUrl}/api/in-progress-ride`, {
@@ -538,10 +542,31 @@ describe('HTTP API', () => {
       expect(put.status).toBe(200)
       const got = await fetch(`${baseUrl}/api/in-progress-ride`)
       const stored = (await got.json()) as {
-        inProgressRide: { elapsedSec: number; freeRide: boolean }
+        inProgressRide: {
+          elapsedSec: number
+          freeRide: boolean
+          freeRideTargetChanges: unknown
+          freeRideGradePercent: number
+        }
       }
       expect(stored.inProgressRide.elapsedSec).toBe(55)
       expect(stored.inProgressRide.freeRide).toBe(true)
+      expect(stored.inProgressRide.freeRideTargetChanges).toEqual(
+        body.freeRideTargetChanges,
+      )
+      expect(stored.inProgressRide.freeRideGradePercent).toBe(-1.5)
+
+      // A ride stored by an older version has no gradient.
+      const { freeRideGradePercent: _omitted, ...older } = body
+      await fetch(`${baseUrl}/api/in-progress-ride`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(older),
+      })
+      const reread = (await (
+        await fetch(`${baseUrl}/api/in-progress-ride`)
+      ).json()) as { inProgressRide: { freeRideGradePercent: number } }
+      expect(reread.inProgressRide.freeRideGradePercent).toBe(0)
 
       const bad = await fetch(`${baseUrl}/api/in-progress-ride`, {
         method: 'PUT',

@@ -10,7 +10,7 @@ import {
   type RememberedDeviceStore,
 } from '../ble/rememberedDevices'
 import {
-  buildFlatSimulationCommand,
+  buildSimulationCommand,
   buildRequestControlCommand,
   buildSetTargetPowerCommand,
   interpretControlPointResponse,
@@ -516,14 +516,17 @@ export class TrainerConnection {
     }
   }
 
-  /** Flat indoor-bike simulation for an Open Step. False when the trainer rejects it. */
-  async setIndoorBikeSimulation(): Promise<boolean> {
+  /**
+   * Leave ERG and simulate a road at `gradePercent` (Open Step, Free Ride).
+   * False when the trainer rejects it.
+   */
+  async setIndoorBikeSimulation(gradePercent: number): Promise<boolean> {
     if (!this.controlPointChar || !this.snapshot.ergControlAvailable) {
       return false
     }
     try {
       await this.controlPointChar.writeValueWithResponse(
-        buildFlatSimulationCommand(),
+        buildSimulationCommand(gradePercent),
       )
       const response = interpretControlPointResponse(
         await this.waitForControlResponse(),

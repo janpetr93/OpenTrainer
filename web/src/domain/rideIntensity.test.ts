@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyIntensityToProfile,
+  clampFreeRideGradePercent,
   clampIntensityPercent,
+  formatGradePercent,
   freeRideSeedWatts,
   freeRideTargetProfile,
+  nudgeFreeRideGrade,
   nudgeFreeRideTarget,
   nudgeIntensityPercent,
   rideKeyAction,
@@ -134,6 +137,42 @@ describe('freeRideTargetProfile', () => {
     ])
   })
 
+  it('stops the line where the rider lets go, until the next target', () => {
+    expect(
+      freeRideTargetProfile(
+        [
+          { tSec: 30, watts: 150 },
+          { tSec: 60, watts: null },
+          { tSec: 90, watts: 175 },
+        ],
+        120,
+      ),
+    ).toEqual([
+      { tSec: 30, watts: 150 },
+      { tSec: 60, watts: 150 },
+      { tSec: 60, watts: null },
+      { tSec: 90, watts: 175 },
+      { tSec: 120, watts: 175 },
+    ])
+  })
+
+  it('keeps one gap point when the rider lets go twice in a row', () => {
+    expect(
+      freeRideTargetProfile(
+        [
+          { tSec: 30, watts: 150 },
+          { tSec: 60, watts: null },
+          { tSec: 70, watts: null },
+        ],
+        120,
+      ),
+    ).toEqual([
+      { tSec: 30, watts: 150 },
+      { tSec: 60, watts: 150 },
+      { tSec: 60, watts: null },
+    ])
+  })
+
   it('drops a target set at the very end', () => {
     expect(freeRideTargetProfile([{ tSec: 40, watts: 150 }], 40)).toEqual([])
   })
@@ -151,14 +190,32 @@ describe('freeRideSeedWatts', () => {
 })
 
 describe('nudgeFreeRideTarget', () => {
-  it('starts from the seed when no target is set yet', () => {
-    expect(nudgeFreeRideTarget(null, 5, 150)).toBe(155)
+  it('steps and clamps the held target', () => {
+    expect(nudgeFreeRideTarget(200, -25)).toBe(175)
+    expect(nudgeFreeRideTarget(40, -25)).toBe(30)
+    expect(nudgeFreeRideTarget(1490, 25)).toBe(1500)
+  })
+})
+
+describe('Free Ride gradient', () => {
+  it('steps in halves without drifting and stays between -5% and 15%', () => {
+    let grade = 0
+    for (let i = 0; i < 7; i++) grade = nudgeFreeRideGrade(grade, 0.5)
+    expect(grade).toBe(3.5)
+    expect(nudgeFreeRideGrade(14.5, 1)).toBe(15)
+    expect(nudgeFreeRideGrade(-4.5, -1)).toBe(-5)
   })
 
-  it('steps and clamps an existing target', () => {
-    expect(nudgeFreeRideTarget(200, -25, 150)).toBe(175)
-    expect(nudgeFreeRideTarget(40, -25, 150)).toBe(30)
-    expect(nudgeFreeRideTarget(1490, 25, 150)).toBe(1500)
+  it('is flat for a missing value and never negative zero', () => {
+    expect(clampFreeRideGradePercent(Number.NaN)).toBe(0)
+    expect(Object.is(nudgeFreeRideGrade(-0.04, 0), 0)).toBe(true)
+  })
+
+  it('reads as a signed percent', () => {
+    expect(formatGradePercent(0)).toBe('0%')
+    expect(formatGradePercent(2.5)).toBe('+2.5%')
+    expect(formatGradePercent(3)).toBe('+3%')
+    expect(formatGradePercent(-1)).toBe('−1%')
   })
 })
 
@@ -185,20 +242,33 @@ describe('rideKeyAction', () => {
     expect(rideKeyAction(key('PageDown'), 'workout')).toEqual({ kind: 'nudge', delta: -5 })
   })
 
-  it('steps watts in a Free Ride', () => {
-    expect(rideKeyAction(key('ArrowUp'), 'freeRide')).toEqual({ kind: 'nudge', delta: 5 })
-    expect(rideKeyAction(key('ArrowDown', { shiftKey: true }), 'freeRide')).toEqual({ kind: 'nudge', delta: -25 })
+  it('steps the gradient in a Free Ride', () => {
+    expect(rideKeyAction(key('ArrowUp'), 'freeRideGradient')).toEqual({ kind: 'nudge', delta: 0.5 })
+    expect(rideKeyAction(key('ArrowDown', { shiftKey: true }), 'freeRideGradient')).toEqual({ kind: 'nudge', delta: -1 })
   })
 
-  it('resets a Workout with R but not a Free Ride', () => {
+  it('steps watts in a Free Ride that holds them', () => {
+    expect(rideKeyAction(key('ArrowUp'), 'freeRideTarget')).toEqual({ kind: 'nudge', delta: 5 })
+    expect(rideKeyAction(key('ArrowDown', { shiftKey: true }), 'freeRideTarget')).toEqual({ kind: 'nudge', delta: -25 })
+  })
+
+  it('holds and lets go of watts with H in a Free Ride only', () => {
+    expect(rideKeyAction(key('h'), 'freeRideGradient')).toEqual({ kind: 'toggleHold' })
+    expect(rideKeyAction(key('H', { shiftKey: true }), 'freeRideTarget')).toEqual({ kind: 'toggleHold' })
+    expect(rideKeyAction(key('h'), 'workout')).toBeNull()
+  })
+
+  it('resets a Workout or a gradient with R but not held watts', () => {
     expect(rideKeyAction(key('r'), 'workout')).toEqual({ kind: 'reset' })
     expect(rideKeyAction(key('R', { shiftKey: true }), 'workout')).toEqual({ kind: 'reset' })
-    expect(rideKeyAction(key('r'), 'freeRide')).toBeNull()
+    expect(rideKeyAction(key('r'), 'freeRideGradient')).toEqual({ kind: 'reset' })
+    expect(rideKeyAction(key('r'), 'freeRideTarget')).toBeNull()
   })
 
   it('pauses and resumes with Space in a Workout and a Free Ride', () => {
     expect(rideKeyAction(key(' '), 'workout')).toEqual({ kind: 'togglePause' })
-    expect(rideKeyAction(key(' '), 'freeRide')).toEqual({ kind: 'togglePause' })
+    expect(rideKeyAction(key(' '), 'freeRideGradient')).toEqual({ kind: 'togglePause' })
+    expect(rideKeyAction(key(' '), 'freeRideTarget')).toEqual({ kind: 'togglePause' })
     expect(rideKeyAction(key(' ', { repeat: true }), 'workout')).toBeNull()
     expect(rideKeyAction(key(' ', { metaKey: true }), 'workout')).toBeNull()
   })

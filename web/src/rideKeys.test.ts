@@ -41,7 +41,7 @@ describe('installRideKeys', () => {
   })
 
   it('keeps Space away from the last clicked button, also on a held key', () => {
-    const { commands, uninstall } = setup('freeRide')
+    const { commands, uninstall } = setup('freeRideGradient')
     cleanup = uninstall
     const stop = document.createElement('button')
     document.body.append(stop)

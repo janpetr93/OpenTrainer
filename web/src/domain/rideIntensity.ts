@@ -2,8 +2,10 @@ import type { PowerProfilePoint } from '../api'
 
 /**
  * Ride Intensity: a rider-set percent applied to a Workout's planned targets
- * mid-ride (100 = as planned). A Free Ride sets target watts instead.
- * See docs/decisions/2026-11-04-ride-intensity-and-free-ride-targets.md.
+ * mid-ride (100 = as planned). A Free Ride sets a gradient, or target watts
+ * to hold, instead.
+ * See docs/decisions/2026-11-04-ride-intensity-and-free-ride-targets.md and
+ * docs/decisions/2026-12-25-free-ride-road-simulation.md.
  */
 export const DEFAULT_INTENSITY_PERCENT = 100
 export const MIN_INTENSITY_PERCENT = 50
@@ -15,14 +17,24 @@ export const MIN_FREE_RIDE_TARGET_WATTS = 30
 export const MAX_FREE_RIDE_TARGET_WATTS = 1500
 export const FREE_RIDE_SMALL_STEP_WATTS = 5
 export const FREE_RIDE_BIG_STEP_WATTS = 25
+/** Trainers cap the grade themselves; the D100 simulates up to about 6%. */
+export const FLAT_GRADE_PERCENT = 0
+export const MIN_FREE_RIDE_GRADE_PERCENT = -5
+export const MAX_FREE_RIDE_GRADE_PERCENT = 15
+export const FREE_RIDE_SMALL_STEP_GRADE = 0.5
+export const FREE_RIDE_BIG_STEP_GRADE = 1
+
 const FREE_RIDE_FALLBACK_WATTS = 100
 const FREE_RIDE_FTP_SEED_FRACTION = 0.6
 
 /** Ride Intensity set at an elapsed second; holds until the next change. */
 export type IntensityChange = { tSec: number; percent: number }
 
-/** Free Ride target set at an elapsed second; holds until the next one. */
-export type FreeRideTargetChange = { tSec: number; watts: number }
+/**
+ * Free Ride target set at an elapsed second; holds until the next one. Null
+ * watts mark the second the rider let go of it and went back to the gradient.
+ */
+export type FreeRideTargetChange = { tSec: number; watts: number | null }
 
 function clamp(n: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, n))
@@ -54,7 +66,7 @@ export function clampFreeRideTargetWatts(watts: number): number {
   )
 }
 
-/** Where the first Free Ride nudge starts: current power, else 60% FTP, else 100 W. */
+/** What Hold watts starts at: current power, else 60% FTP, else 100 W. */
 export function freeRideSeedWatts(input: {
   liveWatts: number | null
   ftpWatts: number | null
@@ -74,12 +86,29 @@ export function freeRideSeedWatts(input: {
   return FREE_RIDE_FALLBACK_WATTS
 }
 
-export function nudgeFreeRideTarget(
-  current: number | null,
-  deltaWatts: number,
-  seedWatts: number,
-): number {
-  return clampFreeRideTargetWatts((current ?? seedWatts) + deltaWatts)
+export function nudgeFreeRideTarget(current: number, deltaWatts: number): number {
+  return clampFreeRideTargetWatts(current + deltaWatts)
+}
+
+export function clampFreeRideGradePercent(percent: number): number {
+  if (!Number.isFinite(percent)) return FLAT_GRADE_PERCENT
+  const tenths = Math.round(percent * 10) / 10
+  // `+ 0` turns -0 into 0.
+  return (
+    clamp(tenths, MIN_FREE_RIDE_GRADE_PERCENT, MAX_FREE_RIDE_GRADE_PERCENT) + 0
+  )
+}
+
+export function nudgeFreeRideGrade(current: number, delta: number): number {
+  return clampFreeRideGradePercent(current + delta)
+}
+
+/** `+2.5%`, `0%`, `−1%`. */
+export function formatGradePercent(percent: number): string {
+  const size = Math.abs(percent)
+  const digits = Number.isInteger(size) ? String(size) : size.toFixed(1)
+  const sign = percent > 0 ? '+' : percent < 0 ? '−' : ''
+  return `${sign}${digits}%`
 }
 
 function percentAt(changes: readonly IntensityChange[], tSec: number): number {
@@ -132,7 +161,11 @@ export function applyIntensityToProfile(
   return out
 }
 
-/** Step corners for the Free Ride targets, from the first one to `endSec`. */
+/**
+ * Step corners for the Free Ride targets, from the first one to `endSec`. A
+ * target the rider let go of leaves one point with no watts, so the line stops
+ * there until the next target.
+ */
 export function freeRideTargetProfile(
   changes: readonly FreeRideTargetChange[],
   endSec: number,
@@ -143,18 +176,40 @@ export function freeRideTargetProfile(
     const to = i + 1 < changes.length ? changes[i + 1]!.tSec : endSec
     if (to <= from) continue
     const watts = changes[i]!.watts
+    if (watts === null) {
+      // Held and let go within one second leaves two gaps in a row. One point
+      // is enough, and two would read as an Open Step on the chart.
+      const last = out[out.length - 1]
+      if (!last || last.watts !== null) out.push({ tSec: from, watts: null })
+      continue
+    }
     out.push({ tSec: from, watts }, { tSec: to, watts })
   }
   return out
 }
 
-export type RideKeyMode = 'workout' | 'freeRide'
+/** What the ride keys and buttons change right now. */
+export type RideKeyMode = 'workout' | 'freeRideGradient' | 'freeRideTarget'
 
 export type RideKeyAction =
   | { kind: 'nudge'; delta: number }
   | { kind: 'reset' }
+  /** Free Ride: hold the current watts, or let go and return to the gradient. */
+  | { kind: 'toggleHold' }
 
-/** A ride key: an intensity/target change, or Space to pause and resume. */
+const KEY_STEPS: Record<RideKeyMode, { small: number; big: number }> = {
+  workout: { small: INTENSITY_SMALL_STEP, big: INTENSITY_BIG_STEP },
+  freeRideGradient: {
+    small: FREE_RIDE_SMALL_STEP_GRADE,
+    big: FREE_RIDE_BIG_STEP_GRADE,
+  },
+  freeRideTarget: {
+    small: FREE_RIDE_SMALL_STEP_WATTS,
+    big: FREE_RIDE_BIG_STEP_WATTS,
+  },
+}
+
+/** A ride key: an intensity/gradient/target change, or Space to pause and resume. */
 export type RideKeyCommand = RideKeyAction | { kind: 'togglePause' }
 
 export type RideKeyInput = {
@@ -168,8 +223,9 @@ export type RideKeyInput = {
 
 /**
  * Keyboard shortcuts while riding: Space pauses or resumes, ↑/↓ or +/−
- * small step, Shift+↑/↓ or PageUp/PageDown big step, R resets a Workout to
- * 100%. Held keys and modifier chords are ignored so a stuck key cannot run
+ * small step, Shift+↑/↓ or PageUp/PageDown big step. R resets a Workout to
+ * 100% and a Free Ride to a flat road. H holds watts in a Free Ride and lets go
+ * again. Held keys and modifier chords are ignored so a stuck key cannot run
  * the target away or flip pause back and forth.
  */
 export function rideKeyAction(
@@ -179,9 +235,7 @@ export function rideKeyAction(
   if (input.ctrlKey || input.metaKey || input.altKey || input.repeat) {
     return null
   }
-  const small =
-    mode === 'workout' ? INTENSITY_SMALL_STEP : FREE_RIDE_SMALL_STEP_WATTS
-  const big = mode === 'workout' ? INTENSITY_BIG_STEP : FREE_RIDE_BIG_STEP_WATTS
+  const { small, big } = KEY_STEPS[mode]
   switch (input.key) {
     case ' ':
       return { kind: 'togglePause' }
@@ -200,7 +254,10 @@ export function rideKeyAction(
       return { kind: 'nudge', delta: -big }
     case 'r':
     case 'R':
-      return mode === 'workout' ? { kind: 'reset' } : null
+      return mode === 'freeRideTarget' ? null : { kind: 'reset' }
+    case 'h':
+    case 'H':
+      return mode === 'workout' ? null : { kind: 'toggleHold' }
     default:
       return null
   }

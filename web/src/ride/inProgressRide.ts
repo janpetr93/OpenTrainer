@@ -48,6 +48,7 @@ export function buildInProgressRide(input: {
     intensityChanges: progress.intensityChanges,
     freeRideTargetWatts: progress.freeRideTargetWatts,
     freeRideTargetChanges: progress.freeRideTargetChanges,
+    freeRideGradePercent: progress.freeRideGradePercent,
   }
 }
 

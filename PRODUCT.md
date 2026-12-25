@@ -36,7 +36,7 @@ Owning the files matters because it is how the loop stays on the rider’s machi
 
 Shipped:
 
-- Ride a Scheduled Ride or a Free Ride on the trainer, with live power, ERG targets, and a recorded Activity.
+- Ride a Scheduled Ride or a Free Ride on the trainer, with live power, ERG targets, a road gradient in a Free Ride, and a recorded Activity.
 - Devices for the trainer and optional sensors. History, Training Calendar, and Profile (FTP, Coggan power zones, Training Intent, mean maximal power).
 - Local Companion owns a JSON Local Store. The browser UI and MCP both use it. Bluetooth stays in the window that shows the UI.
 - MCP can read the rider profile and recent training, set FTP and Training Intent, and create or adjust Workouts and Scheduled Rides. It cannot invent an Activity or open a Bluetooth connection.
