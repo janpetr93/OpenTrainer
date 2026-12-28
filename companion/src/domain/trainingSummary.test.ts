@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildTrainingSummary, checkTrainingWeek, sessionKind } from './trainingSummary.js'
+import {
+  buildTrainingSummary,
+  checkTrainingWeek,
+  mainWorkRanges,
+  sessionKind,
+} from './trainingSummary.js'
 
 const step = (
   type: 'warmup' | 'steady' | 'recovery' | 'cooldown',
@@ -156,6 +161,75 @@ describe('buildTrainingSummary', () => {
       targetAdherence: 0.754,
       work: { plannedWatts: 190, averageWatts: 203 },
     })
+  })
+})
+
+describe('buildTrainingSummary heart rate', () => {
+  const steps = [
+    step('warmup', 600, 50),
+    { type: 'repeat' as const, count: 2, steps: [step('steady', 480, 95), step('recovery', 180, 50)] },
+  ]
+  const activity = (id: string, workoutId: string | null, bpm: number | null) => ({
+    id,
+    startedAt: `2026-12-0${id}T18:00:00.000Z`,
+    durationSec: 1920,
+    purpose: null,
+    averagePowerWatts: 150,
+    workoutId,
+    sessionLoad: null,
+    sessionAdherence: null,
+    achievedPowerProfile: Array.from({ length: 1920 }, (_, tSec) => ({
+      tSec,
+      watts: 190,
+      // The second rep starts at 1260 s.
+      hrBpm: bpm === null ? null : tSec >= 1260 ? bpm + 6 : bpm,
+    })),
+  })
+
+  it('reports reps for a planned ride, the average for a Free Ride, and null without a strap', () => {
+    const summary = buildTrainingSummary({
+      ftpWatts: 200,
+      workouts: [{ id: 'w', name: '2x8 min at 95% FTP', steps }],
+      activities: [activity('1', 'w', 150), activity('2', null, 120), activity('3', 'w', null)],
+      scheduledRides: [],
+    })
+    const [planned, free, noStrap] = summary.activities.map((a) => a.heartRate)
+    expect(planned?.reps.map((rep) => [rep.plannedWatts, rep.averageBpm])).toEqual([
+      [190, 150],
+      [190, 156],
+    ])
+    expect(planned?.drift).toMatchObject({ basis: 'reps', changeBpm: 6 })
+    expect(free).toMatchObject({ recordedSec: 1920, reps: [], drift: null })
+    expect(noStrap).toBeNull()
+  })
+})
+
+describe('mainWorkRanges', () => {
+  it('takes the hard efforts, not the longer endurance block after them', () => {
+    const ranges = mainWorkRanges(
+      [step('steady', 360, 95), step('recovery', 240, 45), step('steady', 360, 95), step('steady', 1140, 65)],
+      200,
+    )
+    expect(ranges).toEqual([
+      { start: 0, end: 360, watts: 190 },
+      { start: 600, end: 960, watts: 190 },
+    ])
+  })
+
+  it('takes the longest steady work on an easy ride and the Open Step of an FTP test', () => {
+    expect(
+      mainWorkRanges([step('warmup', 600, 55), step('steady', 2700, 66), step('cooldown', 300, 50)], 200),
+    ).toEqual([{ start: 600, end: 3300, watts: 132 }])
+    expect(
+      mainWorkRanges(
+        [
+          step('warmup', 600, 50),
+          { type: 'open', durationSec: 1200, targetWatts: null, percentFtp: null, zone: null },
+          step('cooldown', 600, 45),
+        ],
+        200,
+      ),
+    ).toEqual([{ start: 600, end: 1800, watts: null }])
   })
 })
 

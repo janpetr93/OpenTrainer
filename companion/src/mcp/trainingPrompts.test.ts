@@ -54,6 +54,12 @@ describe('MCP copy', () => {
     }
   })
 
+  it('explains the heart rate fields so a review does not need raw samples', () => {
+    expect(getTrainingSummaryToolDescription).toMatch(/heartRate is null without a strap/)
+    expect(getTrainingSummaryToolDescription).toMatch(/steady block of 25\+ min after its first 5 min/)
+    expect(getTrainingSummaryToolDescription).toMatch(/percent fewer watts per heartbeat/)
+  })
+
   it('asks the AI to compare an older installed skill by meaning and let the rider choose', () => {
     expect(instructions).toContain('Skill version N')
     expect(instructions).toMatch(/by meaning, not word for word/)

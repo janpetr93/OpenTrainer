@@ -1,5 +1,10 @@
 import { COGGAN_ZONES, type PowerZoneId } from './cogganZones.js'
 import {
+  summarizeHeartRate,
+  type HeartRateSummary,
+  type WorkRange,
+} from './heartRateSummary.js'
+import {
   expandStepHoldWattSeries,
   type SessionAdherence,
 } from './sessionAdherence.js'
@@ -60,7 +65,7 @@ export type TrainingSummaryActivityInput = {
   workoutId: string | null
   sessionLoad: SessionLoad | null
   sessionAdherence: SessionAdherence | null
-  /** Used to average the hard efforts. Omitted from the summary output. */
+  /** Read for heart rate and the average on the hard efforts. Omitted from the summary output. */
   achievedPowerProfile?: readonly PowerProfilePoint[] | null
 }
 
@@ -98,6 +103,8 @@ export type TrainingSummaryActivity = {
   trainingStressScore: number | null
   timeInZonesSec: TimeInZonesSec | null
   adherence: SessionAdherence | null
+  /** Null when the ride has no heart rate samples. */
+  heartRate: HeartRateSummary | null
   workout: TrainingSummaryWorkout | null
 }
 
@@ -169,14 +176,14 @@ function stepPlannedWatts(step: WorkoutStep, ftpWatts: number | null): number | 
   return Math.round((pct / 100) * ftpWatts)
 }
 
-type WorkRange = { start: number; end: number; watts: number }
+type TargetRange = WorkRange & { watts: number }
 
 function collectWorkRanges(
   steps: readonly WorkoutStep[],
   ftpWatts: number | null,
   include: (step: WorkoutStep, pct: number) => boolean,
-): WorkRange[] {
-  const ranges: WorkRange[] = []
+): TargetRange[] {
+  const ranges: TargetRange[] = []
   let t = 0
   for (const step of steps) {
     const start = t
@@ -191,13 +198,27 @@ function collectWorkRanges(
   return ranges
 }
 
-/** Planned watts and average held for the main hard efforts. Warmup bursts are excluded. */
-export function hardWorkHeld(
-  items: readonly WorkoutItem[],
+/** The efforts at the planned watts that take the most time. */
+function mostTimeAtOneTarget(ranges: readonly TargetRange[]): TargetRange[] {
+  let bestWatts: number | null = null
+  let bestSec = -1
+  const secondsByWatts = new Map<number, number>()
+  for (const range of ranges) {
+    const total = (secondsByWatts.get(range.watts) ?? 0) + range.end - range.start
+    secondsByWatts.set(range.watts, total)
+    if (total > bestSec) {
+      bestSec = total
+      bestWatts = range.watts
+    }
+  }
+  return ranges.filter((range) => range.watts === bestWatts)
+}
+
+/** Main hard efforts: long steps first, else a set of short bursts. Empty when there are none. */
+function mainHardRanges(
+  steps: readonly WorkoutStep[],
   ftpWatts: number | null,
-  achieved: readonly PowerProfilePoint[] | null | undefined,
-): HardWorkHeld | null {
-  const steps = expandWorkoutItems(items)
+): TargetRange[] {
   let ranges = collectWorkRanges(
     steps,
     ftpWatts,
@@ -209,22 +230,44 @@ export function hardWorkHeld(
       ftpWatts,
       (step, pct) => step.durationSec <= SHORT.maxSec && pct >= SHORT.minPercent,
     )
-    if (ranges.length < SHORT.minCount) return null
+    if (ranges.length < SHORT.minCount) return []
   }
+  return mostTimeAtOneTarget(ranges)
+}
 
-  let bestWatts = ranges[0]!.watts
-  let bestSec = -1
-  const secondsByWatts = new Map<number, number>()
-  for (const range of ranges) {
-    const sec = range.end - range.start
-    const total = (secondsByWatts.get(range.watts) ?? 0) + sec
-    secondsByWatts.set(range.watts, total)
-    if (total > bestSec) {
-      bestSec = total
-      bestWatts = range.watts
-    }
+function openRanges(steps: readonly WorkoutStep[]): WorkRange[] {
+  const ranges: WorkRange[] = []
+  let t = 0
+  for (const step of steps) {
+    if (step.type === 'open') ranges.push({ start: t, end: t + step.durationSec, watts: null })
+    t += step.durationSec
   }
-  const chosen = ranges.filter((range) => range.watts === bestWatts)
+  return ranges
+}
+
+/**
+ * The efforts a ride was about: the hard ones, else the steady work that takes
+ * the most time, else its Open Steps (an FTP test).
+ */
+export function mainWorkRanges(
+  items: readonly WorkoutItem[],
+  ftpWatts: number | null,
+): WorkRange[] {
+  const steps = expandWorkoutItems(items)
+  const hard = mainHardRanges(steps, ftpWatts)
+  if (hard.length > 0) return hard
+  const steady = mostTimeAtOneTarget(collectWorkRanges(steps, ftpWatts, () => true))
+  return steady.length > 0 ? steady : openRanges(steps)
+}
+
+/** Planned watts and average held for the main hard efforts. Warmup bursts are excluded. */
+export function hardWorkHeld(
+  items: readonly WorkoutItem[],
+  ftpWatts: number | null,
+  achieved: readonly PowerProfilePoint[] | null | undefined,
+): HardWorkHeld | null {
+  const chosen = mainHardRanges(expandWorkoutItems(items), ftpWatts)
+  if (chosen.length === 0) return null
   const series =
     achieved && achieved.length > 0
       ? expandStepHoldWattSeries([...achieved])
@@ -241,7 +284,7 @@ export function hardWorkHeld(
     }
   }
   return {
-    plannedWatts: bestWatts,
+    plannedWatts: chosen[0]!.watts,
     averageWatts: count > 0 ? Math.round(sum / count) : null,
   }
 }
@@ -583,8 +626,8 @@ export function buildTrainingSummary(input: {
         load?.timeInZonesSec ?? null,
         input.ftpWatts,
       )
+      const ftpWatts = load?.ftpWattsAtSave ?? input.ftpWatts
       if (kind === 'hard') {
-        const ftpWatts = load?.ftpWattsAtSave ?? input.ftpWatts
         lastHard = {
           id: activity.id,
           startedAt: activity.startedAt,
@@ -606,6 +649,10 @@ export function buildTrainingSummary(input: {
         trainingStressScore: load?.trainingStressScore ?? null,
         timeInZonesSec: load?.timeInZonesSec ?? null,
         adherence: activity.sessionAdherence,
+        heartRate: summarizeHeartRate(
+          activity.achievedPowerProfile,
+          workout ? mainWorkRanges(workout.steps, ftpWatts) : [],
+        ),
         workout,
       }
     })

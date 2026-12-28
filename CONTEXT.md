@@ -147,8 +147,12 @@ An interval plan (warm-up, steady target-power, recovery, cool-down) with durati
 _Avoid_: Session, activity, ride plan (ambiguous), workout catalog / template library (product framing), nested repeats
 
 **Training Summary**:
-The planning read of recent **Activity**s: per ride, **Session Load**, **Session Adherence**, prescription kind (easy / moderate / hard), and compact **Workout** steps — no 1 Hz **Power Profile**. Includes a rollup (TSS, zone-time buckets, hard-session count, missed rides, and the last hard session’s planned watts plus the average held). Week planning uses this instead of listing full Activities.
+The planning read of recent **Activity**s: per ride, **Session Load**, **Session Adherence**, prescription kind (easy / moderate / hard), heart rate (ride average, each main effort, and **Heart Rate Drift**), and compact **Workout** steps — no 1 Hz **Power Profile**. Includes a rollup (TSS, zone-time buckets, hard-session count, missed rides, and the last hard session’s planned watts plus the average held). Week planning uses this instead of listing full Activities.
 _Avoid_: list of raw samples, CTL/ATL
+
+**Heart Rate Drift**:
+How much heart rate rose for the same work within one **Activity**: from the first to the last fully ridden main effort, or between the halves of one steady block once heart rate has settled. Given in bpm and as decoupling, the percent fewer watts per heartbeat at the end. Absent when it cannot be measured.
+_Avoid_: HR trend across rides, fatigue score
 
 **Target Prescription**:
 How a **Workout** step expresses load: absolute watts, percent of **FTP**, and/or a **Power Zone** — resolved to watts using the current **Rider Profile** when riding or charting.
