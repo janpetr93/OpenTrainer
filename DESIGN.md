@@ -243,6 +243,10 @@ Restrained and precise. Controls stay quieter than the numbers. Borders and a sh
 - **Danger:** Pale Signal Red wash on white (16% red), Red Ink text, a border that is 55% red mixed into steel. Hover turns that border solid Signal Red. Used for Stop.
 - **Text button:** No border, no fill, Cobalt text, underlined, 0.8rem, weight 600. Hover shifts the text to Metric Cobalt.
 
+### Rating scale
+
+Ten equal buttons with mono numerals for **Session RPE**. The chosen number is a primary button; the rest stay secondary. No colour ramp from green to red: status hues report state, not effort. One row of large buttons on the Ride tab after a ride, two rows of five inside a History or calendar row.
+
 ### Cards / Containers
 
 - **Corner style:** Shared corner (0.4rem). History session cards use the larger row corner (0.5rem) and a recessed fill (55% white mixed into Inset).

@@ -1,12 +1,12 @@
 ---
 name: opentrainer-prescription
 description: OpenTrainer coaching rules for indoor ERG training — intensity distribution, hard-day caps, warmups, HIT shapes, progression, and how to judge a planned week. Load before writing, changing, or judging any OpenTrainer Workout or training week.
-version: 2
+version: 3
 ---
 
 # OpenTrainer prescription rules
 
-Skill version 2. If the OpenTrainer MCP ships a higher version, compare the two and let the rider choose (see the MCP instructions).
+Skill version 3. If the OpenTrainer MCP ships a higher version, compare the two and let the rider choose (see the MCP instructions).
 
 These are OpenTrainer's default coaching opinions. The OpenTrainer MCP does not enforce them; you do. Edit this file to change the coaching style, or replace it with your own coaching instructions.
 
@@ -57,12 +57,21 @@ Fix the plan and call `check_training_week` again before you summarize.
 ## Progression
 
 - Hold one HIT shape for 2–3 weeks. Add a repeat or minutes before raising `percentFtp`.
-- From `get_training_summary`, `rollup.lastHard.work`:
-  - `averageWatts` at or above `plannedWatts` → add a repeat or minutes, keep `percentFtp`.
-  - Lower `averageWatts` → keep the same shape and `percentFtp`; do not add a repeat.
+- From `get_training_summary`, `rollup.lastHard` (`work` and `rpe`):
+  - `averageWatts` at or above `plannedWatts` and `rpe` 8 or less → add a repeat or minutes, keep `percentFtp`.
+  - `averageWatts` at or above `plannedWatts` and `rpe` 9–10 → repeat the same session; do not add anything yet.
+  - `averageWatts` at or above `plannedWatts` and `rpe` null → ask how hard the ride felt. Without an answer, go by the watts and add.
+  - Lower `averageWatts` → keep the same shape and `percentFtp`; do not add a repeat, whatever the `rpe`.
   - Never lower `percentFtp` because `targetAdherence` is low.
 - If `moderateSec` dominates `thresholdSec + aboveSec`, the next week gets easier, not another threshold day.
 - Every 3rd or 4th week of the same shape, cut duration by about a third and keep one hard session. Record the block week in the Training Intent note ("week 2 of 4x8"). Never invent a stored phase.
+
+## RPE
+
+`rpe` is the rider's own rating of the whole ride: 1 very easy, 5 moderate, 10 all out. ERG holds the watts, so a finished session does not show whether it was comfortable or barely survived; `rpe` does. Null means not rated: never guess it from power or heart rate.
+
+- Easy ride at 5 or more → possible fatigue. Look at the next ride before changing the plan; one rating does not cancel or cut a session.
+- The same Workout at a lower `rpe` over several weeks is a good sign of fitness. It does not change FTP.
 
 ## FTP
 

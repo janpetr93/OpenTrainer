@@ -116,6 +116,11 @@ export type Activity = {
   averageAlignmentDeltaWatts: number | null
   /** Power Source Mode locked at Start; omitted on older Activities. */
   primaryPowerSource?: PowerSourceMode | null
+  /**
+   * Session RPE: the rider's own 1-10 rating of the whole ride. Null or
+   * omitted when not rated; never derived from power or heart rate.
+   */
+  rpe?: number | null
   createdAt: string
   /** Set after a successful Strava API upload (optional). */
   stravaUpload?: ActivityStravaUpload | null

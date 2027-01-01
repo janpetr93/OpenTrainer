@@ -117,6 +117,8 @@ export type Activity = {
    */
   averageAlignmentDeltaWatts?: number | null
   primaryPowerSource?: PowerSourceMode | null
+  /** Session RPE, 1-10: how hard the whole ride felt. Null when not rated. */
+  rpe?: number | null
   stravaUpload?: ActivityStravaUpload | null
 }
 
@@ -322,6 +324,20 @@ export async function saveActivity(input: SaveActivityInput): Promise<Activity> 
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
+  })
+  const body = await parseJson<{ activity: Activity }>(res)
+  return body.activity
+}
+
+/** Set the rider's Session RPE on a saved Activity; null clears it. */
+export async function setActivityRpe(
+  id: string,
+  rpe: number | null,
+): Promise<Activity> {
+  const res = await fetch(`/api/activities/${encodeURIComponent(id)}/rpe`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rpe }),
   })
   const body = await parseJson<{ activity: Activity }>(res)
   return body.activity

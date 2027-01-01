@@ -76,6 +76,7 @@ export type SaveActivityInput = Omit<
   | 'createdAt'
   | 'purpose'
   | 'stravaUpload'
+  | 'rpe'
   | 'sessionLoad'
   | 'sessionAdherence'
   | 'averageAlignmentDeltaWatts'
@@ -237,6 +238,8 @@ export class LocalStore {
   private readonly activitiesDir: string
   private readonly scheduledDir: string
   private readonly blockersDir: string
+  /** The last Activity patch; the next one waits for it. */
+  private activityPatch: Promise<unknown> = Promise.resolve()
   private readonly profilePath: string
   private readonly stravaLinkPath: string
   private readonly googleCalendarLinkPath: string
@@ -542,6 +545,7 @@ export class LocalStore {
         input.achievedPowerProfile,
       ),
       primaryPowerSource: input.primaryPowerSource ?? null,
+      rpe: null,
       createdAt: now,
       stravaUpload: null,
     }
@@ -685,16 +689,38 @@ export class LocalStore {
     id: string,
     upload: ActivityStravaUpload,
   ): Promise<Activity> {
-    const activity = await this.getActivity(id)
-    if (!activity) {
+    const next = await this.patchActivity(id, { stravaUpload: upload })
+    if (!next) {
       throw new Error(`Activity not found: ${id}`)
     }
-    const next: Activity = { ...activity, stravaUpload: upload }
-    await this.writeJson(this.recordPath(this.activitiesDir, id), {
-      ...next,
-      sessionAdherenceRevision: SESSION_ADHERENCE_REVISION,
-    })
     return next
+  }
+
+  /** Set or clear (null) the rider's Session RPE. Null when there is no such Activity. */
+  async setActivityRpe(id: string, rpe: number | null): Promise<Activity | null> {
+    return this.patchActivity(id, { rpe })
+  }
+
+  /**
+   * Change fields on a saved Activity. One at a time, so a rating made while a
+   * Strava upload finishes does not write back a copy without it.
+   */
+  private patchActivity(
+    id: string,
+    patch: Partial<Pick<Activity, 'rpe' | 'stravaUpload'>>,
+  ): Promise<Activity | null> {
+    const run = this.activityPatch.then(async () => {
+      const activity = await this.getActivity(id)
+      if (!activity) return null
+      const next: Activity = { ...activity, ...patch }
+      await this.writeJson(this.recordPath(this.activitiesDir, id), {
+        ...next,
+        sessionAdherenceRevision: SESSION_ADHERENCE_REVISION,
+      })
+      return next
+    })
+    this.activityPatch = run.catch(() => {})
+    return run
   }
 
   async getStravaLink(): Promise<StravaLink | null> {

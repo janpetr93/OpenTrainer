@@ -65,6 +65,8 @@ export type TrainingSummaryActivityInput = {
   workoutId: string | null
   sessionLoad: SessionLoad | null
   sessionAdherence: SessionAdherence | null
+  /** Session RPE, 1-10. Null or omitted when the rider did not rate the ride. */
+  rpe?: number | null
   /** Read for heart rate and the average on the hard efforts. Omitted from the summary output. */
   achievedPowerProfile?: readonly PowerProfilePoint[] | null
 }
@@ -103,6 +105,8 @@ export type TrainingSummaryActivity = {
   trainingStressScore: number | null
   timeInZonesSec: TimeInZonesSec | null
   adherence: SessionAdherence | null
+  /** The rider's 1-10 rating of the whole ride. Null when not rated. */
+  rpe: number | null
   /** Null when the ride has no heart rate samples. */
   heartRate: HeartRateSummary | null
   workout: TrainingSummaryWorkout | null
@@ -127,6 +131,8 @@ export type TrainingSummaryRollup = {
     id: string
     startedAt: string
     targetAdherence: number | null
+    /** The rider's 1-10 rating of that ride. Null when not rated. */
+    rpe: number | null
     /** Main hard efforts. Null on a Free Ride. */
     work: HardWorkHeld | null
   } | null
@@ -632,6 +638,7 @@ export function buildTrainingSummary(input: {
           id: activity.id,
           startedAt: activity.startedAt,
           targetAdherence: activity.sessionAdherence?.targetAdherence ?? null,
+          rpe: activity.rpe ?? null,
           work: workout
             ? hardWorkHeld(workout.steps, ftpWatts, activity.achievedPowerProfile)
             : null,
@@ -649,6 +656,7 @@ export function buildTrainingSummary(input: {
         trainingStressScore: load?.trainingStressScore ?? null,
         timeInZonesSec: load?.timeInZonesSec ?? null,
         adherence: activity.sessionAdherence,
+        rpe: activity.rpe ?? null,
         heartRate: summarizeHeartRate(
           activity.achievedPowerProfile,
           workout ? mainWorkRanges(workout.steps, ftpWatts) : [],

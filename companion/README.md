@@ -23,6 +23,7 @@ Listens on `http://127.0.0.1:8787`. Data dir: `companion/data/` (override with `
 | GET | `/api/workouts` | List **Workout**s |
 | POST | `/api/workouts` | Create **Workout** |
 | GET | `/api/activities?pastDays=14` | List **Activity**s |
+| PUT | `/api/activities/:id/rpe` | Set **Session RPE** `{ rpe }`, 1–10 or null to clear |
 | GET | `/api/scheduled-rides?since=&until=` | List **Scheduled Ride**s |
 | POST | `/api/scheduled-rides` | Create **Scheduled Ride** `{ workoutId, startsAt }` |
 | POST | `/api/scheduled-rides/clear` | Clear **Scheduled Ride**s in range |
@@ -74,7 +75,7 @@ Server name: `open-trainer`. Tools (v2 week planning):
 
 - `get_rider_profile` / `set_ftp` / `set_training_intent` — **FTP**, Coggan **Power Zones**, **Training Intent**
 - `get_mmp` — cached **Mean Maximal Power** + Estimated FTP (read-only; recompute in Profile UI)
-- `get_training_summary` — planning read of recent rides (load, adherence, kind, heart rate, compact steps, rollup). `lastHard.work` is the planned watts of the main hard efforts and the average held. `heartRate` has the ride average and max, HR per main effort, and drift; null without a strap. No 1 Hz **Power Profile**s
+- `get_training_summary` — planning read of recent rides (load, adherence, kind, heart rate, RPE, compact steps, rollup). `lastHard.work` is the planned watts of the main hard efforts and the average held. `heartRate` has the ride average and max, HR per main effort, and drift; null without a strap. `rpe` is the rider's rating; null when not rated. No 1 Hz **Power Profile**s
 - `check_training_week` — structural violations (overlaps, missing Workouts, steps ERG cannot hold) and a per-day digest (ride kind, planned zone time, Blockers). It applies no coaching rules
 - `list_workouts` / `create_workout` — templates; quality steps use `%FTP` (zone only for Z1–Z2); a **Workout Repeat** plays inner steps `count` times; names are content-only (no weekday/date)
 - `list_activities` — past rides + **Power Profile**s

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { LocalStore, SaveActivityInput } from '../store/localStore.js'
 import type { PowerZoneId } from '../domain/cogganZones.js'
 import { loadMmpView } from '../domain/mmpView.js'
+import { parseSessionRpe } from '../domain/sessionRpe.js'
 import type {
   CreateScheduledRideInput,
   CreateWorkoutInput,
@@ -590,6 +591,23 @@ export function createRequestHandler(
         const input = parseSaveActivity(body)
         const activity = await store.saveActivity(input)
         sendJson(res, 201, { activity })
+        return
+      }
+
+      const rpeMatch = url.pathname.match(/^\/api\/activities\/([^/]+)\/rpe$/)
+      if (method === 'PUT' && rpeMatch) {
+        const id = decodeURIComponent(rpeMatch[1]!)
+        const body = await readJsonBody(req)
+        if (!body || typeof body !== 'object') {
+          throw new Error('JSON body required')
+        }
+        const rpe = parseSessionRpe((body as Record<string, unknown>).rpe)
+        const activity = await store.setActivityRpe(id, rpe)
+        if (!activity) {
+          sendJson(res, 404, { error: 'Activity not found' })
+          return
+        }
+        sendJson(res, 200, { activity })
         return
       }
 
