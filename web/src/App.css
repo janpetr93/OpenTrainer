@@ -478,6 +478,8 @@ button.export-fit {
 }
 
 .activity-action-buttons {
+  /* The buttons wrap before they take room from the session figures. */
+  max-width: 24rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
@@ -489,6 +491,60 @@ button.export-fit {
   font-size: 0.8rem;
   text-align: right;
   max-width: 16rem;
+}
+
+/* Session RPE: one row of ten on the Ride tab, two of five in a session row. */
+.rpe-scale {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.rpe-scale-buttons {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.rpe-scale-buttons button {
+  padding: 0.35rem 0;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.rpe-scale-note {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.rate-ride .rpe-scale {
+  margin-top: 0.65rem;
+}
+
+/* Tapped from the saddle right after Stop, so large. */
+.rate-ride .rpe-scale-buttons button {
+  padding: 0.85rem 0;
+  font-size: 1.25rem;
+}
+
+.rate-ride > .muted {
+  margin-top: 0.45rem;
+}
+
+@media (max-width: 28rem) {
+  .rate-ride .rpe-scale-buttons {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.activity-actions .rpe-scale {
+  width: 16rem;
+  max-width: 100%;
+}
+
+.activity-actions .rpe-scale-buttons {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .calendar-panel {

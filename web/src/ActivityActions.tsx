@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Activity } from './api'
 import { downloadActivityFit } from './export/downloadActivityFit'
 import { uploadActivityFitToStrava } from './export/uploadActivityToStrava'
+import { RpeScale } from './RpeScale'
 import { ScheduleAgain } from './ScheduleAgain'
 
 type Props = {
@@ -17,6 +18,9 @@ export function ActivityActions({
 }: Props) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const [rating, setRating] = useState(false)
+  const rateButtonRef = useRef<HTMLButtonElement>(null)
+  const rpe = activity.rpe ?? null
 
   async function onUpload(): Promise<void> {
     const already = Boolean(activity.stravaUpload)
@@ -61,8 +65,29 @@ export function ActivityActions({
         >
           {busy ? 'Uploading…' : 'Upload to Strava'}
         </button>
+        <button
+          ref={rateButtonRef}
+          type="button"
+          className="export-fit"
+          aria-expanded={rating}
+          onClick={() => setRating((open) => !open)}
+        >
+          {rpe === null ? 'Rate RPE' : 'Change RPE'}
+        </button>
         <ScheduleAgain activity={activity} onScheduled={onScheduled} />
       </div>
+      {rating && (
+        <RpeScale
+          activityId={activity.id}
+          rpe={rpe}
+          onRated={(updated) => {
+            onActivityUpdate?.(updated)
+            setRating(false)
+            // The scale closes, so the keyboard goes back to what opened it.
+            rateButtonRef.current?.focus()
+          }}
+        />
+      )}
       {activity.stravaUpload && (
         <p className="muted activity-upload-meta">
           Strava upload #{activity.stravaUpload.uploadId}

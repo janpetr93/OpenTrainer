@@ -507,6 +507,39 @@ describe('HTTP API', () => {
     })
   })
 
+  it('PUT /api/activities/:id/rpe rates a ride and rejects anything but 1-10 or null', async () => {
+    const saved = await store.saveActivity({
+      startedAt: '2026-10-02T10:00:00.000Z',
+      durationSec: 5,
+      averagePowerWatts: 100,
+      maxPowerWatts: 100,
+      achievedPowerProfile: [{ tSec: 0, watts: 100 }],
+      plannedPowerProfile: null,
+      workoutId: null,
+    })
+    await withServer(store, async (baseUrl) => {
+      const put = (id: string, body: unknown) =>
+        fetch(`${baseUrl}/api/activities/${id}/rpe`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      const rated = await put(saved.id, { rpe: 7 })
+      expect(rated.status).toBe(200)
+      expect(((await rated.json()) as { activity: unknown }).activity).toMatchObject({
+        id: saved.id,
+        rpe: 7,
+      })
+      for (const rpe of [0, 11, 7.5, '7', undefined]) {
+        expect((await put(saved.id, { rpe })).status).toBe(400)
+      }
+      expect((await store.getActivity(saved.id))?.rpe).toBe(7)
+      expect((await put(saved.id, { rpe: null })).status).toBe(200)
+      expect((await store.getActivity(saved.id))?.rpe).toBeNull()
+      expect((await put('missing', { rpe: 7 })).status).toBe(404)
+    })
+  })
+
   it('PUT /api/in-progress-ride round-trips and DELETE clears it', async () => {
     const body = {
       startedAt: '2026-11-26T16:58:15.000Z',

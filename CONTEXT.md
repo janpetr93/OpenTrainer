@@ -147,7 +147,7 @@ An interval plan (warm-up, steady target-power, recovery, cool-down) with durati
 _Avoid_: Session, activity, ride plan (ambiguous), workout catalog / template library (product framing), nested repeats
 
 **Training Summary**:
-The planning read of recent **Activity**s: per ride, **Session Load**, **Session Adherence**, prescription kind (easy / moderate / hard), heart rate (ride average, each main effort, and **Heart Rate Drift**), and compact **Workout** steps — no 1 Hz **Power Profile**. Includes a rollup (TSS, zone-time buckets, hard-session count, missed rides, and the last hard session’s planned watts plus the average held). Week planning uses this instead of listing full Activities.
+The planning read of recent **Activity**s: per ride, **Session Load**, **Session Adherence**, prescription kind (easy / moderate / hard), heart rate (ride average, each main effort, and **Heart Rate Drift**), **Session RPE**, and compact **Workout** steps — no 1 Hz **Power Profile**. Includes a rollup (TSS, zone-time buckets, hard-session count, missed rides, and the last hard session’s planned watts plus the average held and its **Session RPE**). Week planning uses this instead of listing full Activities.
 _Avoid_: list of raw samples, CTL/ATL
 
 **Heart Rate Drift**:
@@ -197,6 +197,10 @@ _Avoid_: CTL/ATL/TSB (deferred), live mid-ride TSS
 **Session Adherence**:
 How closely an **Activity** followed its planned **Power Profile**: completion ratio and target-adherence fraction. Each scored second uses a 5-second centered average of achieved watts (±2 s, stopping at a target change) and is on target within `|Δ| ≤ max(15% × target, 20W)`, scored against the ridden targets when **Ride Intensity** changed, plus `intensityPercent` (Σ ridden ÷ Σ planned watts over the seconds ridden; absent = 100%); null for a **Free Ride**.
 _Avoid_: Compliance score (synonym — use this term), TSS
+
+**Session RPE** (`rpe`):
+The rider's own 1–10 rating of how hard a whole **Activity** felt (1 very easy, 5 moderate, 10 all out). Given with one tap on the Ride tab after Stop, or in History and on the **Training Calendar**, and can be changed or cleared. Null until rated; never derived from power or heart rate.
+_Avoid_: RPE per interval, RPE as a **Workout** target, RPE × minutes as a load score
 
 **Mean Maximal Power** (MMP):
 Lifetime best average watts for fixed durations (5s–90min) across all **Activity** achieved **Power Profile**s — prefers **Meter Power** (`meterWatts`) when present, else primary `watts` (meter in **meter-primary**, **Trainer** when no meter); cached in the **Local Store**, shown on the Profile tab, recomputed automatically when an **Activity** is saved (manual Recompute remains); distinct from a session **Power Profile**.

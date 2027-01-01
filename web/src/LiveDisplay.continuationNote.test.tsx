@@ -60,6 +60,8 @@ function renderRide(snap: RunnerSnapshot): { host: HTMLDivElement; root: Root } 
         targetProfile={null}
         achievedProfile={[]}
         saveMessage={null}
+        savedRide={null}
+        onRideRated={noop}
         ftpWatts={200}
         onSelectWorkout={noop}
         onOpenDevices={noop}

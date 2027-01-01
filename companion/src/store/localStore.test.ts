@@ -720,6 +720,67 @@ describe('LocalStore', () => {
     expect(await readdir(join(root, 'activities'))).toHaveLength(1)
   })
 
+  it('setActivityRpe sets, changes, and clears the rating without touching the ride', async () => {
+    const saved = await store.saveActivity({
+      startedAt: '2026-11-20T07:00:00.000Z',
+      durationSec: 600,
+      averagePowerWatts: 180,
+      maxPowerWatts: 250,
+      achievedPowerProfile: [
+        { tSec: 0, watts: 170 },
+        { tSec: 600, watts: 190 },
+      ],
+      plannedPowerProfile: null,
+      workoutId: null,
+    })
+    expect(saved.rpe).toBeNull()
+    expect(await store.setActivityRpe(saved.id, 7)).toEqual({ ...saved, rpe: 7 })
+    expect((await store.setActivityRpe(saved.id, 8))?.rpe).toBe(8)
+    expect((await store.listActivities({}))[0]?.rpe).toBe(8)
+    expect(await store.setActivityRpe(saved.id, null)).toEqual(saved)
+    expect(await store.setActivityRpe('missing', 5)).toBeNull()
+  })
+
+  it('a retried save keeps the rating the ride already has', async () => {
+    const input = {
+      startedAt: '2026-11-20T07:00:00.000Z',
+      durationSec: 600,
+      averagePowerWatts: 180,
+      maxPowerWatts: 250,
+      achievedPowerProfile: [{ tSec: 0, watts: 170 }],
+      plannedPowerProfile: null,
+      workoutId: null,
+    }
+    const saved = await store.saveActivity(input)
+    await store.setActivityRpe(saved.id, 6)
+    expect((await store.saveActivity(input)).rpe).toBe(6)
+  })
+
+  it('a rating and a Strava upload at the same moment are both kept', async () => {
+    const saved = await store.saveActivity({
+      startedAt: '2026-11-20T07:00:00.000Z',
+      durationSec: 600,
+      averagePowerWatts: 180,
+      maxPowerWatts: 250,
+      achievedPowerProfile: [{ tSec: 0, watts: 170 }],
+      plannedPowerProfile: null,
+      workoutId: null,
+    })
+    const upload = {
+      uploadId: 1,
+      stravaActivityId: 2,
+      uploadedAt: '2026-11-20T08:00:00.000Z',
+    }
+    await Promise.all([
+      store.setActivityStravaUpload(saved.id, upload),
+      store.setActivityRpe(saved.id, 9),
+    ])
+    expect(await store.getActivity(saved.id)).toMatchObject({
+      rpe: 9,
+      stravaUpload: upload,
+    })
+  })
+
   it('refuses ids that would leave the record folder', async () => {
     await writeFile(join(root, 'victim.json'), '{"workoutId":"x","startsAt":"2026-01-01T00:00:00Z"}')
     expect(await store.getScheduledRide('../victim')).toBeNull()
@@ -727,6 +788,7 @@ describe('LocalStore', () => {
     await expect(store.deleteBlocker('..\\victim')).rejects.toThrow('Invalid id')
     expect(await readdir(root)).toContain('victim.json')
     expect(await store.getWorkout('sample-easy-endurance')).toBeNull()
+    expect(await store.setActivityRpe('../victim', 5)).toBeNull()
   })
 
   it('leaves an unreadable file out of a listing instead of failing it', async () => {

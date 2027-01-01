@@ -60,6 +60,11 @@ describe('MCP copy', () => {
     expect(getTrainingSummaryToolDescription).toMatch(/percent fewer watts per heartbeat/)
   })
 
+  it("says rpe is the rider's own rating and that null means not rated", () => {
+    expect(getTrainingSummaryToolDescription).toMatch(/rpe is the rider's own 1-10 rating/)
+    expect(getTrainingSummaryToolDescription).toMatch(/null means the ride was not rated/)
+  })
+
   it('asks the AI to compare an older installed skill by meaning and let the rider choose', () => {
     expect(instructions).toContain('Skill version N')
     expect(instructions).toMatch(/by meaning, not word for word/)

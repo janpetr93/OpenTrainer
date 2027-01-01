@@ -1,4 +1,4 @@
-import type { PowerProfilePoint, ScheduledRide, Workout } from './api'
+import type { Activity, PowerProfilePoint, ScheduledRide, Workout } from './api'
 import {
   formatAlignmentDelta,
   type PowerMeterSnapshot,
@@ -20,6 +20,7 @@ import type { TrainerSnapshot } from './ftms'
 import type { HeartRateSnapshot } from './hrm'
 import { PowerProfileLine } from './PowerProfileLine'
 import { RideIntensityControl } from './RideIntensityControl'
+import { RpeScale } from './RpeScale'
 import { SessionModule } from './SessionModule'
 import {
   chartFromScheduledWorkout,
@@ -51,6 +52,9 @@ type Props = {
   targetProfile: PowerProfilePoint[] | null
   achievedProfile: PowerProfilePoint[]
   saveMessage: string | null
+  /** The ride just saved, offered for a Session RPE until the next Start. */
+  savedRide: Pick<Activity, 'id' | 'rpe'> | null
+  onRideRated: (activity: Activity) => void
   ftpWatts: number | null
   onSelectWorkout: (
     id: string,
@@ -144,6 +148,8 @@ export function LiveDisplay({
   targetProfile,
   achievedProfile,
   saveMessage,
+  savedRide,
+  onRideRated,
   ftpWatts,
   onSelectWorkout,
   onOpenDevices,
@@ -309,6 +315,20 @@ export function LiveDisplay({
         <p className="banner warn">{CADENCE_WAITING_HINT}</p>
       )}
       {saveMessage && <p className="banner warn">{saveMessage}</p>}
+
+      {!riding && savedRide && (
+        <section className="panel-block rate-ride" aria-label="Rate this ride">
+          <h2>How hard was the whole ride?</h2>
+          <RpeScale
+            activityId={savedRide.id}
+            rpe={savedRide.rpe ?? null}
+            onRated={onRideRated}
+          />
+          <p className="muted">
+            Optional. You can also rate it or change it later in History.
+          </p>
+        </section>
+      )}
 
       <section className="power-panel" aria-live="polite">
         {showChart && (

@@ -69,6 +69,13 @@ describe('activityMeta', () => {
     ])
   })
 
+  it('shows RPE only on a rated ride', () => {
+    const rpe = (value: number | null) =>
+      activityMeta(activity({ rpe: value })).metrics.find((m) => m.label === 'RPE')
+    expect(rpe(7)).toEqual({ label: 'RPE', value: '7' })
+    expect(rpe(null)).toBeUndefined()
+  })
+
   it('uses vs plan when a planned profile exists', () => {
     const meta = activityMeta(
       activity({

@@ -68,6 +68,7 @@ describe('buildTrainingSummary', () => {
             timeInZonesSec: { ...zones, 2: 600, 4: 900, 5: 900 },
           },
           sessionAdherence: { completionRatio: 1, targetAdherence: 0.7 },
+          rpe: 9,
         },
       ],
       scheduledRides: [
@@ -91,8 +92,10 @@ describe('buildTrainingSummary', () => {
       aboveSec: 900,
       hardSessionCount: 1,
       missedCount: 1,
-      lastHard: { id: 'a2', targetAdherence: 0.7 },
+      lastHard: { id: 'a2', targetAdherence: 0.7, rpe: 9 },
     })
+    // A ride that was not rated says so instead of leaving the field out.
+    expect(summary.activities.map((a) => a.rpe)).toEqual([null, 9])
     expect(summary.activities[1]?.workout?.steps).toHaveLength(3)
   })
 
@@ -159,6 +162,7 @@ describe('buildTrainingSummary', () => {
       id: 'a-thr',
       startedAt: '2026-10-19T16:27:11.344Z',
       targetAdherence: 0.754,
+      rpe: null,
       work: { plannedWatts: 190, averageWatts: 203 },
     })
   })

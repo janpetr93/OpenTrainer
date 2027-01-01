@@ -10,6 +10,7 @@ import {
   putInProgressRide,
   saveActivity,
   saveActivityInputFromInProgress,
+  type Activity,
   type InProgressRideInput,
   type PowerProfilePoint,
   type RiderProfile,
@@ -138,6 +139,10 @@ function App() {
     string | null
   >(null)
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
+  const [savedRide, setSavedRide] = useState<Pick<
+    Activity,
+    'id' | 'rpe'
+  > | null>(null)
   const [connectAllBusy, setConnectAllBusy] = useState(false)
   const connectAllBusyRef = useRef(false)
   const [connectAllSummary, setConnectAllSummary] = useState<string | null>(
@@ -293,6 +298,7 @@ function App() {
   const finishAndSave = useCallback(async () => {
     if (savingRef.current) return
     savingRef.current = true
+    setSavedRide(null)
     // Stop checkpointing before the await so a reload cannot rewrite the file
     // after the Activity is saved.
     rideOpenRef.current = false
@@ -311,7 +317,7 @@ function App() {
         : (workout?.plannedPowerProfile ?? null)
     const mode = powerSourceModeRef.current
     try {
-      await saveActivity({
+      const saved = await saveActivity({
         startedAt,
         durationSec,
         averagePowerWatts: summary.averagePowerWatts,
@@ -334,6 +340,7 @@ function App() {
       }
       flushInProgressRide(null)
       setSaveMessage('Activity saved to Local Store.')
+      setSavedRide({ id: saved.id, rpe: saved.rpe })
     } catch (error) {
       rideOpenRef.current = true
       const ride = checkpointRef.current()
@@ -785,6 +792,7 @@ function App() {
     }
 
     setSaveMessage(null)
+    setSavedRide(null)
     sampler.reset()
     setAchievedProfile([])
     setTargetProfile(null)
@@ -1117,6 +1125,14 @@ function App() {
             previewActive ? ridePreview.achievedProfile : achievedProfile
           }
           saveMessage={saveMessage}
+          savedRide={savedRide}
+          onRideRated={(activity) =>
+            setSavedRide((ride) =>
+              ride?.id === activity.id
+                ? { id: activity.id, rpe: activity.rpe }
+                : ride,
+            )
+          }
           ftpWatts={previewActive ? ridePreview.ftpWatts : ftpWatts}
           onSelectWorkout={onSelectWorkout}
           onOpenDevices={() => setTab('devices')}

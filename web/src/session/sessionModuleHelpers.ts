@@ -102,6 +102,9 @@ export function activityMeta(activity: Activity): SessionMeta {
       metrics.push({ label: 'Intensity', value: `${intensity}%` })
     }
   }
+  if (activity.rpe !== null && activity.rpe !== undefined) {
+    metrics.push({ label: 'RPE', value: String(activity.rpe) })
+  }
   return {
     when: formatCompactDateTime(activity.startedAt),
     // Title already says "Free ride" when there is no Workout name.

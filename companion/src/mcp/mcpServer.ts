@@ -389,6 +389,7 @@ export async function startMcpServer(options: McpServerOptions): Promise<void> {
           workoutId: activity.workoutId,
           sessionLoad: activity.sessionLoad,
           sessionAdherence: activity.sessionAdherence,
+          rpe: activity.rpe ?? null,
           achievedPowerProfile: activity.achievedPowerProfile,
         })),
         workouts: workouts.map((workout) => ({
@@ -413,7 +414,7 @@ export async function startMcpServer(options: McpServerOptions): Promise<void> {
     'list_activities',
     {
       description:
-        'List Activity records including 1 Hz Power Profiles. Prefer get_training_summary for week planning. Includes Session Load (NP/IF/TSS + time-in-zone when FTP known), Session Adherence (with intensityPercent when the rider changed Ride Intensity), optional targetPowerProfile (targets the rider actually asked for), optional Session Purpose, and optional per-sample hrBpm / cadenceRpm / meterWatts.',
+        'List Activity records including 1 Hz Power Profiles. Prefer get_training_summary for week planning. Includes Session Load (NP/IF/TSS + time-in-zone when FTP known), Session Adherence (with intensityPercent when the rider changed Ride Intensity), optional targetPowerProfile (targets the rider actually asked for), optional Session Purpose, optional rpe (1-10, the rider rating the whole ride), and optional per-sample hrBpm / cadenceRpm / meterWatts.',
       inputSchema: {
         pastDays: z.number().nonnegative().default(14),
         since: z.string().optional(),
