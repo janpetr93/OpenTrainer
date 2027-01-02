@@ -540,6 +540,39 @@ describe('HTTP API', () => {
     })
   })
 
+  it('PUT /api/activities/:id/rpe takes a note with or without the number', async () => {
+    const saved = await store.saveActivity({
+      startedAt: '2026-10-02T10:00:00.000Z',
+      durationSec: 5,
+      averagePowerWatts: 100,
+      maxPowerWatts: 100,
+      achievedPowerProfile: [{ tSec: 0, watts: 100 }],
+      plannedPowerProfile: null,
+      workoutId: null,
+    })
+    await withServer(store, async (baseUrl) => {
+      const put = (body: unknown) =>
+        fetch(`${baseUrl}/api/activities/${saved.id}/rpe`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      const stored = async () => {
+        const activity = await store.getActivity(saved.id)
+        return [activity?.rpe, activity?.rpeNote]
+      }
+      expect((await put({ rpe: 8, rpeNote: '  Legs, not heart \n' })).status).toBe(200)
+      expect(await stored()).toEqual([8, 'Legs, not heart'])
+      // One bad field keeps the other from being saved too.
+      for (const rpeNote of [5, {}, 'x'.repeat(501)]) {
+        expect((await put({ rpe: 2, rpeNote })).status).toBe(400)
+      }
+      expect(await stored()).toEqual([8, 'Legs, not heart'])
+      expect((await put({ rpeNote: '   ' })).status).toBe(200)
+      expect(await stored()).toEqual([8, null])
+    })
+  })
+
   it('PUT /api/in-progress-ride round-trips and DELETE clears it', async () => {
     const body = {
       startedAt: '2026-11-26T16:58:15.000Z',

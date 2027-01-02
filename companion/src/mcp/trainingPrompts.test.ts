@@ -63,6 +63,7 @@ describe('MCP copy', () => {
   it("says rpe is the rider's own rating and that null means not rated", () => {
     expect(getTrainingSummaryToolDescription).toMatch(/rpe is the rider's own 1-10 rating/)
     expect(getTrainingSummaryToolDescription).toMatch(/null means the ride was not rated/)
+    expect(getTrainingSummaryToolDescription).toMatch(/rpeNote, .* is the rider's own words/)
   })
 
   it('asks the AI to compare an older installed skill by meaning and let the rider choose', () => {

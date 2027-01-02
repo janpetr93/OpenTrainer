@@ -53,7 +53,7 @@ type Props = {
   achievedProfile: PowerProfilePoint[]
   saveMessage: string | null
   /** The ride just saved, offered for a Session RPE until the next Start. */
-  savedRide: Pick<Activity, 'id' | 'rpe'> | null
+  savedRide: Pick<Activity, 'id' | 'rpe' | 'rpeNote'> | null
   onRideRated: (activity: Activity) => void
   ftpWatts: number | null
   onSelectWorkout: (
@@ -322,6 +322,7 @@ export function LiveDisplay({
           <RpeScale
             activityId={savedRide.id}
             rpe={savedRide.rpe ?? null}
+            rpeNote={savedRide.rpeNote ?? null}
             onRated={onRideRated}
           />
           <p className="muted">

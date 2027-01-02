@@ -69,6 +69,7 @@ describe('buildTrainingSummary', () => {
           },
           sessionAdherence: { completionRatio: 1, targetAdherence: 0.7 },
           rpe: 9,
+          rpeNote: 'Legs, not heart',
         },
       ],
       scheduledRides: [
@@ -92,10 +93,11 @@ describe('buildTrainingSummary', () => {
       aboveSec: 900,
       hardSessionCount: 1,
       missedCount: 1,
-      lastHard: { id: 'a2', targetAdherence: 0.7, rpe: 9 },
+      lastHard: { id: 'a2', targetAdherence: 0.7, rpe: 9, rpeNote: 'Legs, not heart' },
     })
     // A ride that was not rated says so instead of leaving the field out.
     expect(summary.activities.map((a) => a.rpe)).toEqual([null, 9])
+    expect(summary.activities.map((a) => a.rpeNote)).toEqual([null, 'Legs, not heart'])
     expect(summary.activities[1]?.workout?.steps).toHaveLength(3)
   })
 
@@ -163,6 +165,7 @@ describe('buildTrainingSummary', () => {
       startedAt: '2026-10-19T16:27:11.344Z',
       targetAdherence: 0.754,
       rpe: null,
+      rpeNote: null,
       work: { plannedWatts: 190, averageWatts: 203 },
     })
   })

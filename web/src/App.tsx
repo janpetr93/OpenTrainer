@@ -141,7 +141,7 @@ function App() {
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
   const [savedRide, setSavedRide] = useState<Pick<
     Activity,
-    'id' | 'rpe'
+    'id' | 'rpe' | 'rpeNote'
   > | null>(null)
   const [connectAllBusy, setConnectAllBusy] = useState(false)
   const connectAllBusyRef = useRef(false)
@@ -340,7 +340,7 @@ function App() {
       }
       flushInProgressRide(null)
       setSaveMessage('Activity saved to Local Store.')
-      setSavedRide({ id: saved.id, rpe: saved.rpe })
+      setSavedRide({ id: saved.id, rpe: saved.rpe, rpeNote: saved.rpeNote })
     } catch (error) {
       rideOpenRef.current = true
       const ride = checkpointRef.current()
@@ -1129,7 +1129,11 @@ function App() {
           onRideRated={(activity) =>
             setSavedRide((ride) =>
               ride?.id === activity.id
-                ? { id: activity.id, rpe: activity.rpe }
+                ? {
+                    id: activity.id,
+                    rpe: activity.rpe,
+                    rpeNote: activity.rpeNote,
+                  }
                 : ride,
             )
           }

@@ -41,6 +41,17 @@ function button(name: string): HTMLButtonElement {
 
 const click = (name: string) => act(async () => button(name).click())
 
+const type = (text: string) =>
+  act(async () => {
+    const field = host.querySelector('textarea')!
+    // React tracks the value itself, so set it through the native setter.
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+      field,
+      text,
+    )
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+
 const pressed = () =>
   [...host.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent)
 
@@ -63,7 +74,7 @@ describe('RpeScale', () => {
   it('starts with no rating chosen and saves the one tapped', async () => {
     const fetchMock = stubFetch(200, { activity: { ...activity, rpe: 7 } })
     const onRated = vi.fn()
-    render(<RpeScale activityId="a1" rpe={null} onRated={onRated} />)
+    render(<RpeScale activityId="a1" rpe={null} rpeNote={null} onRated={onRated} />)
     expect(pressed()).toEqual([])
     expect(host.textContent).not.toContain('Clear')
 
@@ -75,7 +86,7 @@ describe('RpeScale', () => {
 
   it('clears a rating, and does not save the same one again', async () => {
     const fetchMock = stubFetch(200, { activity: { ...activity, rpe: null } })
-    render(<RpeScale activityId="a1" rpe={7} onRated={vi.fn()} />)
+    render(<RpeScale activityId="a1" rpe={7} rpeNote={null} onRated={vi.fn()} />)
     expect(pressed()).toEqual(['7'])
     await click('7, Hard')
     expect(fetchMock).not.toHaveBeenCalled()
@@ -86,7 +97,7 @@ describe('RpeScale', () => {
   it('goes back to the saved rating and says so when the save fails', async () => {
     stubFetch(500, { error: 'disk full' })
     const onRated = vi.fn()
-    render(<RpeScale activityId="a1" rpe={4} onRated={onRated} />)
+    render(<RpeScale activityId="a1" rpe={4} rpeNote={null} onRated={onRated} />)
     await click('9, Very hard')
     expect(onRated).not.toHaveBeenCalled()
     expect(pressed()).toEqual(['4'])
@@ -94,21 +105,86 @@ describe('RpeScale', () => {
       'Could not save the rating: disk full',
     )
   })
+
+  it('saves a note on its own, and only when it changed', async () => {
+    const fetchMock = stubFetch(200, { activity: { ...activity, rpeNote: 'Legs' } })
+    const onNoteSaved = vi.fn()
+    const scale = (rpeNote: string | null) => (
+      <RpeScale
+        activityId="a1"
+        rpe={null}
+        rpeNote={rpeNote}
+        onRated={vi.fn()}
+        onNoteSaved={onNoteSaved}
+      />
+    )
+    render(scale(null))
+    expect(button('Save note').disabled).toBe(true)
+    await type('  Legs ')
+    await click('Save note')
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ body: '{"rpeNote":"Legs"}' })
+    expect(onNoteSaved).toHaveBeenCalledOnce()
+
+    render(scale('Legs'))
+    expect(button('Note saved').disabled).toBe(true)
+    await type('')
+    await click('Save note')
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({ body: '{"rpeNote":null}' })
+  })
+
+  it('saves a note typed before the number together with it', async () => {
+    const fetchMock = stubFetch(200, { activity })
+    render(<RpeScale activityId="a1" rpe={null} rpeNote={null} onRated={vi.fn()} />)
+    await type('Legs')
+    await click('8, Very hard')
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ body: '{"rpe":8,"rpeNote":"Legs"}' })
+  })
+
+  it('keeps the typed note when the save fails', async () => {
+    stubFetch(500, { error: 'disk full' })
+    const onNoteSaved = vi.fn()
+    render(
+      <RpeScale
+        activityId="a1"
+        rpe={4}
+        rpeNote={null}
+        onRated={vi.fn()}
+        onNoteSaved={onNoteSaved}
+      />,
+    )
+    await type('Legs')
+    await click('Save note')
+    expect(onNoteSaved).not.toHaveBeenCalled()
+    expect(host.querySelector('textarea')?.value).toBe('Legs')
+    expect(button('Save note').disabled).toBe(false)
+  })
 })
 
 describe('ActivityActions rating', () => {
-  it('opens the scale, reports the rated Activity, and closes again', async () => {
-    stubFetch(200, { activity: { ...activity, rpe: 6 } })
+  it('stays open after the number so a note can follow, and closes once it is saved', async () => {
     const onUpdate = vi.fn()
-    render(<ActivityActions activity={activity} onActivityUpdate={onUpdate} />)
+    const show = (saved: Activity) =>
+      render(<ActivityActions activity={saved} onActivityUpdate={onUpdate} />)
+    show(activity)
     expect(host.querySelector('.rpe-scale')).toBeNull()
     await click('Rate RPE')
+    const rated = { ...activity, rpe: 6 }
+    stubFetch(200, { activity: rated })
     await click('6, Hard')
-    expect(onUpdate).toHaveBeenCalledWith({ ...activity, rpe: 6 })
-    expect(host.querySelector('.rpe-scale')).toBeNull()
-    expect(document.activeElement).toBe(button('Rate RPE'))
+    expect(onUpdate).toHaveBeenLastCalledWith(rated)
+    show(rated)
+    expect(host.querySelector('.rpe-scale')).not.toBeNull()
 
-    render(<ActivityActions activity={{ ...activity, rpe: 6 }} onActivityUpdate={onUpdate} />)
-    expect(button('Change RPE')).toBeTruthy()
+    const noted = { ...rated, rpeNote: 'Legs' }
+    stubFetch(200, { activity: noted })
+    await type('Legs')
+    await click('Save note')
+    expect(onUpdate).toHaveBeenLastCalledWith(noted)
+    show(noted)
+    expect(host.querySelector('.rpe-scale')).toBeNull()
+    expect(document.activeElement).toBe(button('Change RPE'))
+
+    await click('Change RPE')
+    expect(host.querySelector('textarea')?.value).toBe('Legs')
   })
 })

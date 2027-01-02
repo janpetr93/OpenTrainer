@@ -147,7 +147,7 @@ An interval plan (warm-up, steady target-power, recovery, cool-down) with durati
 _Avoid_: Session, activity, ride plan (ambiguous), workout catalog / template library (product framing), nested repeats
 
 **Training Summary**:
-The planning read of recent **Activity**s: per ride, **Session Load**, **Session Adherence**, prescription kind (easy / moderate / hard), heart rate (ride average, each main effort, and **Heart Rate Drift**), **Session RPE**, and compact **Workout** steps — no 1 Hz **Power Profile**. Includes a rollup (TSS, zone-time buckets, hard-session count, missed rides, and the last hard session’s planned watts plus the average held and its **Session RPE**). Week planning uses this instead of listing full Activities.
+The planning read of recent **Activity**s: per ride, **Session Load**, **Session Adherence**, prescription kind (easy / moderate / hard), heart rate (ride average, each main effort, and **Heart Rate Drift**), **Session RPE** with its note, and compact **Workout** steps — no 1 Hz **Power Profile**. Includes a rollup (TSS, zone-time buckets, hard-session count, missed rides, and the last hard session’s planned watts plus the average held and its **Session RPE**). Week planning uses this instead of listing full Activities.
 _Avoid_: list of raw samples, CTL/ATL
 
 **Heart Rate Drift**:
@@ -199,7 +199,7 @@ How closely an **Activity** followed its planned **Power Profile**: completion r
 _Avoid_: Compliance score (synonym — use this term), TSS
 
 **Session RPE** (`rpe`):
-The rider's own 1–10 rating of how hard a whole **Activity** felt (1 very easy, 5 moderate, 10 all out). Given with one tap on the Ride tab after Stop, or in History and on the **Training Calendar**, and can be changed or cleared. Null until rated; never derived from power or heart rate.
+The rider's own 1–10 rating of how hard a whole **Activity** felt (1 very easy, 5 moderate, 10 all out). Given with one tap on the Ride tab after Stop, or in History and on the **Training Calendar**, and can be changed or cleared. Null until rated; never derived from power or heart rate. An optional free-text note (`rpeNote`, up to 500 characters) sits next to the number for what the number cannot say, such as what limited the ride; either can be given without the other.
 _Avoid_: RPE per interval, RPE as a **Workout** target, RPE × minutes as a load score
 
 **Mean Maximal Power** (MMP):

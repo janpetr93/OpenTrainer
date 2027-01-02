@@ -245,7 +245,7 @@ Restrained and precise. Controls stay quieter than the numbers. Borders and a sh
 
 ### Rating scale
 
-Ten equal buttons with mono numerals for **Session RPE**. The chosen number is a primary button; the rest stay secondary. No colour ramp from green to red: status hues report state, not effort. One row of large buttons on the Ride tab after a ride, two rows of five inside a History or calendar row.
+Ten equal buttons with mono numerals for **Session RPE**. The chosen number is a primary button; the rest stay secondary. No colour ramp from green to red: status hues report state, not effort. One row of large buttons on the Ride tab after a ride, two rows of five inside a History or calendar row. Under the numbers, a two-line note field with a secondary Save note button; a number saves on tap, the note on the button.
 
 ### Cards / Containers
 
