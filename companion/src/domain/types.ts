@@ -121,6 +121,8 @@ export type Activity = {
    * omitted when not rated; never derived from power or heart rate.
    */
   rpe?: number | null
+  /** The rider's own words next to the rating, such as what limited them. */
+  rpeNote?: string | null
   createdAt: string
   /** Set after a successful Strava API upload (optional). */
   stravaUpload?: ActivityStravaUpload | null

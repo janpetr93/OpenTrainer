@@ -512,14 +512,42 @@ button.export-fit {
   font-variant-numeric: tabular-nums;
 }
 
-.rpe-scale-note {
+.rpe-scale-caption {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
 }
 
+.rpe-note {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+}
+
+.rpe-note label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.rpe-note textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+}
+
 .rate-ride .rpe-scale {
   margin-top: 0.65rem;
+}
+
+.rate-ride .rpe-note {
+  max-width: 42rem;
+  margin-top: 0.35rem;
 }
 
 /* Tapped from the saddle right after Stop, so large. */

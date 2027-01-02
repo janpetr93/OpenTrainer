@@ -67,6 +67,8 @@ export type TrainingSummaryActivityInput = {
   sessionAdherence: SessionAdherence | null
   /** Session RPE, 1-10. Null or omitted when the rider did not rate the ride. */
   rpe?: number | null
+  /** The rider's own words about the ride. Null or omitted when there are none. */
+  rpeNote?: string | null
   /** Read for heart rate and the average on the hard efforts. Omitted from the summary output. */
   achievedPowerProfile?: readonly PowerProfilePoint[] | null
 }
@@ -107,6 +109,8 @@ export type TrainingSummaryActivity = {
   adherence: SessionAdherence | null
   /** The rider's 1-10 rating of the whole ride. Null when not rated. */
   rpe: number | null
+  /** The rider's own words about the ride. Null when there are none. */
+  rpeNote: string | null
   /** Null when the ride has no heart rate samples. */
   heartRate: HeartRateSummary | null
   workout: TrainingSummaryWorkout | null
@@ -133,6 +137,8 @@ export type TrainingSummaryRollup = {
     targetAdherence: number | null
     /** The rider's 1-10 rating of that ride. Null when not rated. */
     rpe: number | null
+    /** The rider's own words about that ride. Null when there are none. */
+    rpeNote: string | null
     /** Main hard efforts. Null on a Free Ride. */
     work: HardWorkHeld | null
   } | null
@@ -639,6 +645,7 @@ export function buildTrainingSummary(input: {
           startedAt: activity.startedAt,
           targetAdherence: activity.sessionAdherence?.targetAdherence ?? null,
           rpe: activity.rpe ?? null,
+          rpeNote: activity.rpeNote ?? null,
           work: workout
             ? hardWorkHeld(workout.steps, ftpWatts, activity.achievedPowerProfile)
             : null,
@@ -657,6 +664,7 @@ export function buildTrainingSummary(input: {
         timeInZonesSec: load?.timeInZonesSec ?? null,
         adherence: activity.sessionAdherence,
         rpe: activity.rpe ?? null,
+        rpeNote: activity.rpeNote ?? null,
         heartRate: summarizeHeartRate(
           activity.achievedPowerProfile,
           workout ? mainWorkRanges(workout.steps, ftpWatts) : [],

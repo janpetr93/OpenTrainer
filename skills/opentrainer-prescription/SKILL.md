@@ -1,12 +1,12 @@
 ---
 name: opentrainer-prescription
 description: OpenTrainer coaching rules for indoor ERG training — intensity distribution, hard-day caps, warmups, HIT shapes, progression, and how to judge a planned week. Load before writing, changing, or judging any OpenTrainer Workout or training week.
-version: 3
+version: 4
 ---
 
 # OpenTrainer prescription rules
 
-Skill version 3. If the OpenTrainer MCP ships a higher version, compare the two and let the rider choose (see the MCP instructions).
+Skill version 4. If the OpenTrainer MCP ships a higher version, compare the two and let the rider choose (see the MCP instructions).
 
 These are OpenTrainer's default coaching opinions. The OpenTrainer MCP does not enforce them; you do. Edit this file to change the coaching style, or replace it with your own coaching instructions.
 
@@ -72,6 +72,13 @@ Fix the plan and call `check_training_week` again before you summarize.
 
 - Easy ride at 5 or more → possible fatigue. Look at the next ride before changing the plan; one rating does not cancel or cut a session.
 - The same Workout at a lower `rpe` over several weeks is a good sign of fitness. It does not change FTP.
+
+`rpeNote` is the rider's own words about the ride, often what limited it. Null means no note. It explains the number; the progression rules still go by watts and `rpe`.
+
+- Legs gave out before breathing or heart rate → look at the run, gym, and hard days just before it. If they were heavy, move them further from the hard ride before changing the session.
+- Breathing or heart rate was the limit on a HIT day → that is what the session is for. Follow the progression rules.
+- Heat, poor sleep, illness, food, or equipment → fix the cause first. Do not read that ride as a change in fitness.
+- Pain, or signs of illness → ask about it before planning another hard session.
 
 ## FTP
 

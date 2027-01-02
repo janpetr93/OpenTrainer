@@ -720,7 +720,7 @@ describe('LocalStore', () => {
     expect(await readdir(join(root, 'activities'))).toHaveLength(1)
   })
 
-  it('setActivityRpe sets, changes, and clears the rating without touching the ride', async () => {
+  it('rateActivity sets, changes, and clears the rating without touching the ride', async () => {
     const saved = await store.saveActivity({
       startedAt: '2026-11-20T07:00:00.000Z',
       durationSec: 600,
@@ -734,11 +734,30 @@ describe('LocalStore', () => {
       workoutId: null,
     })
     expect(saved.rpe).toBeNull()
-    expect(await store.setActivityRpe(saved.id, 7)).toEqual({ ...saved, rpe: 7 })
-    expect((await store.setActivityRpe(saved.id, 8))?.rpe).toBe(8)
+    expect(await store.rateActivity(saved.id, { rpe: 7 })).toEqual({ ...saved, rpe: 7 })
+    expect((await store.rateActivity(saved.id, { rpe: 8 }))?.rpe).toBe(8)
     expect((await store.listActivities({}))[0]?.rpe).toBe(8)
-    expect(await store.setActivityRpe(saved.id, null)).toEqual(saved)
-    expect(await store.setActivityRpe('missing', 5)).toBeNull()
+    expect(await store.rateActivity(saved.id, { rpe: null })).toEqual(saved)
+    expect(await store.rateActivity('missing', { rpe: 5 })).toBeNull()
+  })
+
+  it('rateActivity changes the number and the note apart from each other', async () => {
+    const saved = await store.saveActivity({
+      startedAt: '2026-11-20T07:00:00.000Z',
+      durationSec: 600,
+      averagePowerWatts: 180,
+      maxPowerWatts: 250,
+      achievedPowerProfile: [{ tSec: 0, watts: 170 }],
+      plannedPowerProfile: null,
+      workoutId: null,
+    })
+    expect(saved.rpeNote).toBeNull()
+    await store.rateActivity(saved.id, { rpeNote: 'Legs, not heart' })
+    await store.rateActivity(saved.id, { rpe: 8 })
+    const rated = { ...saved, rpe: 8, rpeNote: 'Legs, not heart' }
+    expect(await store.getActivity(saved.id)).toEqual(rated)
+    expect(await store.rateActivity(saved.id, { rpe: null })).toEqual({ ...rated, rpe: null })
+    expect(await store.rateActivity(saved.id, { rpeNote: null })).toEqual(saved)
   })
 
   it('a retried save keeps the rating the ride already has', async () => {
@@ -752,7 +771,7 @@ describe('LocalStore', () => {
       workoutId: null,
     }
     const saved = await store.saveActivity(input)
-    await store.setActivityRpe(saved.id, 6)
+    await store.rateActivity(saved.id, { rpe: 6 })
     expect((await store.saveActivity(input)).rpe).toBe(6)
   })
 
@@ -773,7 +792,7 @@ describe('LocalStore', () => {
     }
     await Promise.all([
       store.setActivityStravaUpload(saved.id, upload),
-      store.setActivityRpe(saved.id, 9),
+      store.rateActivity(saved.id, { rpe: 9 }),
     ])
     expect(await store.getActivity(saved.id)).toMatchObject({
       rpe: 9,
@@ -788,7 +807,7 @@ describe('LocalStore', () => {
     await expect(store.deleteBlocker('..\\victim')).rejects.toThrow('Invalid id')
     expect(await readdir(root)).toContain('victim.json')
     expect(await store.getWorkout('sample-easy-endurance')).toBeNull()
-    expect(await store.setActivityRpe('../victim', 5)).toBeNull()
+    expect(await store.rateActivity('../victim', { rpe: 5 })).toBeNull()
   })
 
   it('leaves an unreadable file out of a listing instead of failing it', async () => {

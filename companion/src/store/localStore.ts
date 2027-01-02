@@ -21,6 +21,7 @@ import {
   computeSessionAdherence,
 } from '../domain/sessionAdherence.js'
 import { computeSessionLoad } from '../domain/sessionLoad.js'
+import type { SessionRating } from '../domain/sessionRpe.js'
 import {
   IN_PROGRESS_RIDE_FILE,
   inProgressRideIsBehind,
@@ -77,6 +78,7 @@ export type SaveActivityInput = Omit<
   | 'purpose'
   | 'stravaUpload'
   | 'rpe'
+  | 'rpeNote'
   | 'sessionLoad'
   | 'sessionAdherence'
   | 'averageAlignmentDeltaWatts'
@@ -546,6 +548,7 @@ export class LocalStore {
       ),
       primaryPowerSource: input.primaryPowerSource ?? null,
       rpe: null,
+      rpeNote: null,
       createdAt: now,
       stravaUpload: null,
     }
@@ -696,9 +699,12 @@ export class LocalStore {
     return next
   }
 
-  /** Set or clear (null) the rider's Session RPE. Null when there is no such Activity. */
-  async setActivityRpe(id: string, rpe: number | null): Promise<Activity | null> {
-    return this.patchActivity(id, { rpe })
+  /**
+   * Set or clear (null) the rider's Session RPE and its note. A field left out
+   * is kept. Null when there is no such Activity.
+   */
+  async rateActivity(id: string, rating: SessionRating): Promise<Activity | null> {
+    return this.patchActivity(id, rating)
   }
 
   /**
@@ -707,7 +713,7 @@ export class LocalStore {
    */
   private patchActivity(
     id: string,
-    patch: Partial<Pick<Activity, 'rpe' | 'stravaUpload'>>,
+    patch: Partial<Pick<Activity, 'rpe' | 'rpeNote' | 'stravaUpload'>>,
   ): Promise<Activity | null> {
     const run = this.activityPatch.then(async () => {
       const activity = await this.getActivity(id)

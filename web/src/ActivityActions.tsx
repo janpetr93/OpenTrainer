@@ -80,8 +80,9 @@ export function ActivityActions({
         <RpeScale
           activityId={activity.id}
           rpe={rpe}
-          onRated={(updated) => {
-            onActivityUpdate?.(updated)
+          rpeNote={activity.rpeNote ?? null}
+          onRated={(updated) => onActivityUpdate?.(updated)}
+          onNoteSaved={() => {
             setRating(false)
             // The scale closes, so the keyboard goes back to what opened it.
             rateButtonRef.current?.focus()

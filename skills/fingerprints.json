@@ -12,11 +12,11 @@
     "sha256": "db536f8eb1500fd62f3e2081c3d3507a42493edb4ad4c5012115e9890fc3a059"
   },
   "opentrainer-prescription": {
-    "version": "3",
-    "sha256": "d78713cd96ba6cdd6a937f21c8e30a600771a3c5ff4ffc552f24a412f6824325"
+    "version": "4",
+    "sha256": "afe90ca5f1d74184b1e9f88ee552668b36de7b0a0499aa84e76e982c47389e38"
   },
   "opentrainer-review": {
-    "version": "3",
-    "sha256": "df75578bb0805d9b3c6ea3f8770d37390d20f8acc162317ee4b0da0f5349852a"
+    "version": "4",
+    "sha256": "baae67bd51f4e6b1cf63df8e6ab758dc8a8b4feac3c6350dd09f0afccf7dcdec"
   }
 }
